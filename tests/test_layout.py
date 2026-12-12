@@ -89,6 +89,38 @@ class SessionTests(unittest.TestCase):
             self.assertIn(state["page"], layout.available_pages(None))
 
 
+class DoctorLabelTests(unittest.TestCase):
+    def test_sanitize_doctor_id(self):
+        cases = [("dr_levi", "dr_levi"), ("Dr. Levi", "Dr._Levi"), ("  Dr  Levi  ", "Dr_Levi"), ("Dr. Levi <x>", "Dr._Levi_x"),
+                 ("د. أحمد", "doctor"), ("", "doctor"), ("   ", "doctor"), (None, "doctor"), (5, "doctor"), (["x"], "doctor"),
+                 ("a" * 100, "a" * 64), ("x'; DROP TABLE--", "x_DROP_TABLE--"), ("a\nb", "a_b"), ("../../etc", "....etc"),
+                 ("\u202e\u202edr", "dr"), ("\x00", "doctor"), ("😀", "doctor"), ("._-", "doctor")]
+        for value, expected in cases:
+            with self.subTest(repr(value)[:20]):
+                self.assertEqual(layout.sanitize_doctor_id(value), expected)
+
+    def test_result_always_matches_the_orchestrator_rule(self):
+        from core.orchestrator import _DECIDER_RE
+        for value in ("Dr. Levi", "<script>alert(1)</script>", "\u202e\u202edr", "a b\tc\nd", "x" * 500, "د. أحمد", "😀", "dr/levi", "\x00"):
+            with self.subTest(repr(value)[:20]):
+                self.assertRegex(layout.sanitize_doctor_id(value), _DECIDER_RE)
+
+    def test_session_gets_a_safe_default_and_repairs_tampering(self):
+        state: dict = {}
+        layout.init_session(state)
+        self.assertEqual(state["doctor_id"], "doctor")
+        state["doctor_id"] = "<script>"
+        layout.init_session(state)
+        self.assertEqual(state["doctor_id"], "script")
+        state["doctor_id"] = 123
+        layout.init_session(state)
+        self.assertEqual(state["doctor_id"], "doctor")
+
+    def test_screen_context_exposes_a_sanitised_label(self):
+        ctx = layout.ScreenContext(tr=None, orchestrator=None, audit=None, state={"doctor_id": "Dr. Levi!"})  # type: ignore[arg-type]
+        self.assertEqual(ctx.doctor_id, "Dr._Levi")
+
+
 class ReasonMessageTests(OrchestratorTestCase):
     def test_unknown_and_hostile_codes_never_echo(self):
         tr = Translator("en")
@@ -144,7 +176,7 @@ class ReasonMessageTests(OrchestratorTestCase):
         results.append(self.build(drafter=self_approving).draft_note(self.started(self.build())))
         results.append(self.build(drafter=wrong_speaker).draft_note(self.started(self.build())))
         orch.draft_note(enc)
-        results += [orch.refer(enc), orch.decide_note(enc, "maybe", self.dr), orch.decide_note(enc, "approved", self.forged),
+        results += [orch.refer(enc), orch.decide_note(enc, "maybe", self.dr), orch.decide_note(enc, "approved", "bad id"),
                     orch.correct_segment(enc, 99, "x", self.dr)]
         low_orch = self.build(transcriber=low)
         low_enc = self.started(low_orch)
@@ -154,7 +186,7 @@ class ReasonMessageTests(OrchestratorTestCase):
         seen = {code.split(":")[0] for r in results for code in r.reasons}
         self.assertTrue({"invalid_audio_ref", "module_failed", "schema_consistency", "invalid_state", "draft_is_unapproved",
                          "speaker_attribution", "referral_requires_approved_note", "invalid_decision",
-                         "unauthenticated", "unknown_segment", "low_confidence_uncorrected"} <= seen, seen)
+                         "invalid_decided_by", "unknown_segment", "low_confidence_uncorrected"} <= seen, seen)
         for lang in LANGUAGES:
             tr = Translator(lang)
             for r in results:

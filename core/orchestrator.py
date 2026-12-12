@@ -10,8 +10,9 @@ Behaviour contract:
 * Every step is audited *before* state changes. If the audit write fails the
   exception propagates and the encounter is left untouched (fail closed).
 * Audit details hold ids, counts, codes and hashes, never patient text.
-* Decisions (``correct_segment``, ``decide_note``, ``complete_without_referral``) need a
-  :class:`core.auth.Principal` that the injected verifier accepts; a bare string is refused.
+* Decisions (``correct_segment``, ``decide_note``, ``complete_without_referral``) take a ``decided_by``
+  label (letters, digits and ``._@-``) that is recorded in the audit log. It identifies who clicked; it does
+  not authenticate, because the project has no accounts.
 * Every module call runs in a worker thread with a timeout. A timed-out call is abandoned (Python
   cannot kill a thread), is not retried, and keeps its slot until it really returns; once all
   slots are taken further calls fail fast with ``ModuleBusy``.
@@ -27,7 +28,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Iterator, Protocol, Sequence
+from typing import Any, Callable, Iterator, Sequence
 
 from core import validate_schemas as vs
 from core.audit_log import ENCOUNTER_ID_RE, AuditLog, fingerprint
@@ -80,10 +81,6 @@ class ModuleBusy(Exception):
 
 class UnsafePathError(ValueError):
     """The audio reference is not a safe file inside the audio root."""
-
-
-class Authenticator(Protocol):
-    def verify(self, principal: Any) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -249,12 +246,11 @@ class Orchestrator:
         referral_service: ReferralService,
         audit: AuditLog,
         config: OrchestratorConfig,
-        verifier: Authenticator,
         extra_guardrails: Sequence[Guardrail] = (),
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._transcriber, self._drafter, self._referrals = transcriber, note_drafter, referral_service
-        self._audit, self._cfg, self._verifier = audit, config, verifier
+        self._audit, self._cfg = audit, config
         self._slots = threading.BoundedSemaphore(config.max_inflight_calls)
         self._guardrails = DEFAULT_GUARDRAILS + tuple(extra_guardrails)
         self._clock = clock or (lambda: datetime.now(timezone.utc))
@@ -268,16 +264,11 @@ class Orchestrator:
         self._emit(enc.encounter_id, "orchestrator", "step_rejected", details={"step": step, "reasons": list(reasons)})
         return StepResult(False, tuple(reasons), enc)
 
-    def _authorize(self, enc: Encounter, step: str, doctor: Any) -> tuple[str | None, StepResult | None]:
-        """Return (doctor_id, None) for a verified principal, else (None, rejection)."""
-        try:
-            verified = bool(self._verifier.verify(doctor))
-            doctor_id = getattr(doctor, "doctor_id", None)
-        except Exception:
-            verified, doctor_id = False, None
-        if not verified or not isinstance(doctor_id, str) or not _DECIDER_RE.fullmatch(doctor_id):
-            return None, self._reject(enc, step, ["unauthenticated"])
-        return doctor_id, None
+    def _check_actor(self, enc: Encounter, step: str, decided_by: Any) -> StepResult | None:
+        """Reject a missing or malformed ``decided_by`` label before anything is recorded under it."""
+        if not isinstance(decided_by, str) or not _DECIDER_RE.fullmatch(decided_by):
+            return self._reject(enc, step, ["invalid_decided_by"])
+        return None
 
     def _wrong_state(self, enc: Encounter, step: str, allowed: set[State]) -> StepResult | None:
         if enc.state in allowed:
@@ -370,13 +361,12 @@ class Orchestrator:
         enc.transcript, enc.state = transcript, State.TRANSCRIBED
         return StepResult(True, (), enc)
 
-    def correct_segment(self, enc: Encounter, segment_id: int, text: str, doctor: Any) -> StepResult:
+    def correct_segment(self, enc: Encounter, segment_id: int, text: str, decided_by: str) -> StepResult:
         """Apply a doctor's correction. Any existing draft note becomes stale and is discarded."""
         if (r := self._wrong_state(enc, "correct_segment", {State.TRANSCRIBED, State.NOTE_DRAFTED, State.NOTE_REJECTED})):
             return r
-        decided_by, denied = self._authorize(enc, "correct_segment", doctor)
-        if denied:
-            return denied
+        if (r := self._check_actor(enc, "correct_segment", decided_by)):
+            return r
         updated = copy.deepcopy(enc.transcript)
         target = next((s for s in updated["segments"] if s["id"] == segment_id and not isinstance(segment_id, bool)), None)
         if target is None:
@@ -410,13 +400,12 @@ class Orchestrator:
         enc.note, enc.state = note, State.NOTE_DRAFTED
         return StepResult(True, (), enc)
 
-    def decide_note(self, enc: Encounter, decision: str, doctor: Any) -> StepResult:
+    def decide_note(self, enc: Encounter, decision: str, decided_by: str) -> StepResult:
         """Record the doctor's decision. Approval is written here, never by a module."""
         if (r := self._wrong_state(enc, "decide_note", {State.NOTE_DRAFTED})):
             return r
-        decided_by, denied = self._authorize(enc, "decide_note", doctor)
-        if denied:
-            return denied
+        if (r := self._check_actor(enc, "decide_note", decided_by)):
+            return r
         if decision not in ("approved", "rejected"):
             return self._reject(enc, "decide_note", ["invalid_decision"])
         note = copy.deepcopy(enc.note)
@@ -453,13 +442,12 @@ class Orchestrator:
         enc.referral, enc.state = referral, State.REFERRAL_READY
         return StepResult(True, (), enc)
 
-    def complete_without_referral(self, enc: Encounter, doctor: Any) -> StepResult:
+    def complete_without_referral(self, enc: Encounter, decided_by: str) -> StepResult:
         """Close an approved encounter that needs no referral."""
         if (r := self._wrong_state(enc, "complete_without_referral", {State.NOTE_APPROVED})):
             return r
-        decided_by, denied = self._authorize(enc, "complete_without_referral", doctor)
-        if denied:
-            return denied
+        if (r := self._check_actor(enc, "complete_without_referral", decided_by)):
+            return r
         self._emit(enc.encounter_id, "review", "completed_without_referral", actor=decided_by)
         enc.state = State.COMPLETED
         return StepResult(True, (), enc)

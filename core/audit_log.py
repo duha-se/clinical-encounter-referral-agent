@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator, Mapping, Sequence
 
-STAGES = frozenset({"transcription", "documentation", "review", "services", "orchestrator", "auth"})
+STAGES = frozenset({"transcription", "documentation", "review", "services", "orchestrator"})
 GENESIS_HASH = "0" * 64
 MAX_DETAILS_BYTES = 16_384
 MAX_SOURCE_IDS = 200

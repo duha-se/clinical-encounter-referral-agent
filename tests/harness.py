@@ -3,22 +3,17 @@ from __future__ import annotations
 
 import json
 import tempfile
-import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 from core.audit_log import AuditLog
-from core.auth import DoctorRegistry, Principal, hash_password
 from core.orchestrator import Encounter, Orchestrator, OrchestratorConfig
 from tests.fixtures import mock_note_drafter, mock_referral_service, mock_transcriber
 
 FIXED = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
 EID = "enc_001"
-PASSWORD = "correct horse battery"
-DOCTOR_IDS = ("dr_levi", "dr_fuzz", "dr_a", *(f"dr_{n}" for n in range(8)))
-_HASHES = {doctor_id: hash_password(PASSWORD, n=2**10) for doctor_id in DOCTOR_IDS}  # computed once, cheap cost
 
 
 class OrchestratorTestCase(unittest.TestCase):
@@ -31,12 +26,11 @@ class OrchestratorTestCase(unittest.TestCase):
         (self.audio_root / "visit.wav").write_bytes(b"RIFF")
         self.audit = AuditLog(self.root / "audit.db", clock=lambda: FIXED)
         self.calls = {"transcriber": 0, "drafter": 0, "referrals": 0}
-        self.registry = DoctorRegistry(_HASHES, secret=b"t" * 32, max_failures=10_000)
-        self.dr = self.doctor("dr_levi")
-        self.forged = Principal("dr_levi", int(time.time()) + 3600, "0" * 64)
+        self.dr = "dr_levi"  # the decided_by label used by most tests
 
-    def doctor(self, doctor_id: str) -> Principal:
-        return self.registry.authenticate(doctor_id, PASSWORD)
+    @staticmethod
+    def doctor(doctor_id: str) -> str:
+        return doctor_id
 
     def _counted(self, name: str, fn: Callable[..., Any]) -> Callable[..., Any]:
         def wrapper(*args: Any) -> Any:
@@ -45,7 +39,7 @@ class OrchestratorTestCase(unittest.TestCase):
         return wrapper
 
     def build(self, *, transcriber=mock_transcriber, drafter=mock_note_drafter, referrals=mock_referral_service,
-              extra=(), audit=None, max_retries=1, threshold=0.6, verifier=None,
+              extra=(), audit=None, max_retries=1, threshold=0.6,
               timeout=30.0, max_inflight=16) -> Orchestrator:
         return Orchestrator(
             transcriber=self._counted("transcriber", transcriber),
@@ -54,7 +48,6 @@ class OrchestratorTestCase(unittest.TestCase):
             audit=audit or self.audit,
             config=OrchestratorConfig(self.audio_root, max_retries=max_retries, low_confidence_threshold=threshold,
                                       module_timeout_seconds=timeout, max_inflight_calls=max_inflight),
-            verifier=verifier or self.registry,
             extra_guardrails=extra,
             clock=lambda: FIXED,
         )

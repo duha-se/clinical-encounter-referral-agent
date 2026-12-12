@@ -14,12 +14,12 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping, MutableMapping, Sequence
 
 from core.audit_log import AuditLog
-from core.auth import Principal
 from core.orchestrator import Encounter, Orchestrator, State
 from i18n.loader import LANGUAGES, Translator, normalize_language
 
 PAGE_IDS = ("transcript", "note", "referral", "audit")
-KEY_LANG, KEY_PAGE, KEY_ENCOUNTER = "lang", "page", "encounter"
+KEY_LANG, KEY_PAGE, KEY_ENCOUNTER, KEY_DOCTOR = "lang", "page", "encounter", "doctor_id"
+DEFAULT_DOCTOR = "doctor"
 
 _PAGES_BY_STATE: Mapping[State | None, tuple[str, ...]] = {
     None: ("transcript", "audit"),
@@ -44,6 +44,7 @@ _SCREEN_MODULES = {
 }
 _KNOWN_STATES = frozenset(s.value for s in State)
 _CODE_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
+_DOCTOR_DROP_RE = re.compile(r"[^A-Za-z0-9_.@-]")
 
 
 # --------------------------------------------------------------------------
@@ -95,6 +96,17 @@ def _first(query: Mapping[str, Any] | None, key: str) -> Any:
     return value[0] if isinstance(value, (list, tuple)) and value else value
 
 
+def sanitize_doctor_id(value: Any) -> str:
+    """Turn what the doctor typed into a safe label: spaces become ``_``, other odd characters are dropped.
+
+    It is an audit-log label, not an account. Falls back to ``doctor`` if nothing usable is left.
+    """
+    if not isinstance(value, str):
+        return DEFAULT_DOCTOR
+    cleaned = _DOCTOR_DROP_RE.sub("", "_".join(value.split()))[:64]
+    return cleaned if any(ch.isascii() and ch.isalnum() for ch in cleaned) else DEFAULT_DOCTOR
+
+
 def get_encounter(state: Mapping[str, Any]) -> Encounter | None:
     enc = state.get(KEY_ENCOUNTER)
     return enc if isinstance(enc, Encounter) else None
@@ -105,6 +117,7 @@ def init_session(state: MutableMapping[str, Any], query: Mapping[str, Any] | Non
     if KEY_LANG not in state:
         state[KEY_LANG] = normalize_language(_first(query, "lang"))
     state[KEY_LANG] = normalize_language(state[KEY_LANG])
+    state[KEY_DOCTOR] = sanitize_doctor_id(state.get(KEY_DOCTOR))
     enc = get_encounter(state)
     state[KEY_ENCOUNTER] = enc
     requested = state.get(KEY_PAGE) or _first(query, "page")
@@ -119,11 +132,15 @@ class ScreenContext:
     orchestrator: Orchestrator
     audit: AuditLog
     state: MutableMapping[str, Any]
-    principal: Principal  # the signed-in doctor; pass it to decision steps
 
     @property
     def encounter(self) -> Encounter | None:
         return get_encounter(self.state)
+
+    @property
+    def doctor_id(self) -> str:
+        """The label the doctor entered in the sidebar; pass it as ``decided_by`` to decision steps."""
+        return sanitize_doctor_id(self.state.get(KEY_DOCTOR))
 
     def set_encounter(self, encounter: Encounter) -> None:
         self.state[KEY_ENCOUNTER] = encounter
@@ -200,8 +217,7 @@ def render_language_selector(tr: Translator, state: MutableMapping[str, Any]) ->
                          key="lang_select", on_change=on_language)
 
 
-def render_shell(*, tr: Translator, state: MutableMapping[str, Any],
-                 sidebar_extra: Callable[[], None] | None = None) -> str:
+def render_shell(*, tr: Translator, state: MutableMapping[str, Any]) -> str:
     """Draw the page chrome and sidebar navigation; return the selected page id."""
     import streamlit as st
 
@@ -215,11 +231,14 @@ def render_shell(*, tr: Translator, state: MutableMapping[str, Any],
         latest = get_encounter(state)
         state[KEY_PAGE] = sanitize_page(state.get("page_radio"), latest.state if latest else None)
 
+    def on_doctor() -> None:
+        state[KEY_DOCTOR] = sanitize_doctor_id(state.get("doctor_input"))
+
     render_language_selector(tr, state)
+    state["doctor_input"] = state[KEY_DOCTOR]
+    st.sidebar.text_input(tr.t("doctor.label"), key="doctor_input", max_chars=64, on_change=on_doctor)
     state["page_radio"] = state[KEY_PAGE]
     with st.sidebar:
         st.radio(tr.t("nav.title"), pages, format_func=lambda p: tr.t(f"nav.{p}"), key="page_radio", on_change=on_page)
         st.caption(f"{tr.t('state.label')}: {tr.t('state.' + (current.value if current else 'created'))}")
-        if sidebar_extra is not None:
-            sidebar_extra()
     return state[KEY_PAGE]

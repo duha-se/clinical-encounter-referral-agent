@@ -14,7 +14,7 @@ from i18n.loader import (
 
 GUARDRAIL_CODES = ("schema_consistency", "draft_is_unapproved", "speaker_attribution",
                    "low_confidence_uncorrected", "referral_requires_approved_note")
-STEP_CODES = ("invalid_audio_ref", "invalid_state", "invalid_decision", "unauthenticated",
+STEP_CODES = ("invalid_audio_ref", "invalid_state", "invalid_decision", "invalid_decided_by",
               "unknown_segment", "module_failed", "unknown")
 
 
@@ -27,8 +27,7 @@ class CatalogIntegrityTests(unittest.TestCase):
     def test_required_keys_exist_in_every_language(self):
         required = [f"state.{s.value}" for s in State] + [f"reason.{c}" for c in GUARDRAIL_CODES + STEP_CODES]
         required += [f"nav.{p}" for p in ("transcript", "note", "referral", "audit")]
-        required += [f"login.{k}" for k in ("title", "doctor_id", "password", "submit", "invalid_credentials", "locked",
-                                            "service_unavailable", "expired", "no_doctors", "signed_in_as", "logout")]
+        required += ["doctor.label"]
         for lang in LANGUAGES:
             catalog = load_catalog(lang)
             self.assertEqual([k for k in required if k not in catalog], [], lang)

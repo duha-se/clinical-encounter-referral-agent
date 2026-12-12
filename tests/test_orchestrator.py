@@ -1,12 +1,10 @@
 """Unit/integration tests for core.orchestrator using mock modules."""
 from __future__ import annotations
 
-import dataclasses
 import os
 import threading
 
 from core.audit_log import AuditLogError
-from core.auth import DoctorRegistry, Principal
 from core.orchestrator import Encounter, OrchestratorConfig, State, TransientModuleError, Violation
 from tests.fixtures import mock_note_drafter, mock_referral_service, mock_transcriber, valid_referral
 from tests.harness import EID, FIXED, OrchestratorTestCase
@@ -324,70 +322,34 @@ class AuditFailClosedTests(OrchestratorTestCase):
             orch.start(EID, "visit.wav")
 
 
-class AuthorizationTests(OrchestratorTestCase):
-    """Decisions need a principal the verifier accepts; nothing else can approve, correct or complete."""
+class DeciderIdTests(OrchestratorTestCase):
+    """Decision steps need a well-formed decided_by label; it is recorded, not authenticated."""
 
-    def bad_principals(self):
-        expired = DoctorRegistry({"dr_levi": self.registry._doctors["dr_levi"]}, secret=b"t" * 32, clock=lambda: 1.0,
-                                 session_ttl=1).authenticate("dr_levi", "correct horse battery")
-        foreign = DoctorRegistry(self.registry._doctors, secret=b"other-secret-other-secret-other!").authenticate("dr_levi", "correct horse battery")
-        revoked = self.doctor("dr_a")
-        self.registry.revoke("dr_a")
-        return {
-            "plain string": "dr_levi", "none": None, "dict": {"doctor_id": "dr_levi"}, "forged token": self.forged,
-            "extended expiry": dataclasses.replace(self.dr, expires_at=self.dr.expires_at + 10_000),
-            "other doctor id": dataclasses.replace(self.dr, doctor_id="dr_fuzz"),
-            "expired": expired, "foreign secret": foreign, "revoked doctor": revoked,
-        }
+    BAD = ("dr levi", "", None, 5, "x" * 65, "dr\n", "dr/levi", ["dr"], "../x", "<b>dr</b>")
 
-    def test_every_decision_step_rejects_bad_principals(self):
+    def test_every_decision_step_rejects_a_bad_label(self):
         orch = self.build()
-        for label, bad in self.bad_principals().items():
+        for bad in self.BAD:
             for step in ("decide", "correct", "complete"):
-                with self.subTest(f"{label} / {step}"):
-                    enc = self.drafted(orch) if step != "complete" else self.approved(orch)
+                with self.subTest(f"{bad!r} / {step}"):
+                    enc = self.approved(orch) if step == "complete" else self.drafted(orch)
                     before = (enc.state, enc.note, enc.transcript)
                     result = {"decide": lambda: orch.decide_note(enc, "approved", bad),
                               "correct": lambda: orch.correct_segment(enc, 1, "x", bad),
                               "complete": lambda: orch.complete_without_referral(enc, bad)}[step]()
-                    self.assertEqual((result.ok, result.reasons), (False, ("unauthenticated",)))
+                    self.assertEqual((result.ok, result.reasons), (False, ("invalid_decided_by",)))
                     self.assertEqual((enc.state, enc.note, enc.transcript), before)
         self.assertIn("step_rejected", self.event_types())
+        self.assertNotIn("dr levi", self.audit_text())  # a rejected label is never written to the log
 
-    def test_failed_authorization_never_leaks_into_the_audit_trail(self):
-        orch = self.build()
-        enc = self.drafted(orch)
-        orch.decide_note(enc, "approved", self.forged)
-        self.assertNotIn("0" * 64, self.audit_text())
-        self.assertNotIn("approved", [e.event_type for e in self.audit.events(EID)])
-
-    def test_verifier_errors_fail_closed(self):
-        class Exploding:
-            def verify(self, principal):
-                raise RuntimeError("verifier down")
-        orch = self.build(verifier=Exploding())
-        enc = self.drafted(orch)
-        self.assertEqual(orch.decide_note(enc, "approved", self.dr).reasons, ("unauthenticated",))
-
-    def test_permissive_verifier_still_cannot_inject_a_bad_actor_id(self):
-        class Permissive:
-            def verify(self, principal):
-                return True
-        orch = self.build(verifier=Permissive())
-        enc = self.drafted(orch)
-        for bad in ("dr levi", "", None, 5, Principal("x" * 65, 0, "t")):
-            with self.subTest(repr(bad)):
-                self.assertEqual(orch.decide_note(enc, "approved", bad).reasons, ("unauthenticated",))
-        self.assertEqual(enc.state, State.NOTE_DRAFTED)
-
-    def test_authorized_actor_is_recorded(self):
+    def test_valid_labels_are_recorded_as_the_actor(self):
         orch = self.build()
         enc = self.approved(orch)
-        orch.complete_without_referral(enc, self.doctor("dr_a"))
-        events = {e.event_type: e.actor for e in self.audit.events(EID)}
-        self.assertEqual((events["note_approved"], events["completed_without_referral"]), ("dr_levi", "dr_a"))
+        orch.complete_without_referral(enc, "dr.a@clinic-1")
+        actors = {e.event_type: e.actor for e in self.audit.events(EID)}
+        self.assertEqual((actors["note_approved"], actors["completed_without_referral"]), ("dr_levi", "dr.a@clinic-1"))
 
-    def test_system_steps_do_not_need_a_principal(self):
+    def test_system_steps_need_no_label(self):
         orch = self.build()
         enc = self.approved(orch)
         self.assertTrue(orch.refer(enc).ok)
