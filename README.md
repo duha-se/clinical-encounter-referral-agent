@@ -22,10 +22,10 @@ There are no accounts or sign-in. The sidebar has a **Doctor ID** field; what yo
 
 | Owner | Entry point (exact name) | Also provides |
 |---|---|---|
-| Person 1 | `transcription/transcribe.py` → `transcribe(encounter_id, audio_path) -> dict` | `ui/review_screen.py` → `render(ctx)` |
-| Person 2 | `documentation_agent/draft_note.py` → `draft_note(transcript) -> dict` | `ui/note_screen.py` → `render(ctx)` |
-| Person 3 | `services_guide/referral.py` → `build_referral(note, transcript) -> dict` | `ui/referral_screen.py` → `render(ctx)` |
-| Person 4 | `core/` (orchestrator, validation, audit, wiring), `app.py` | `ui/layout.py`, `ui/audit_screen.py`, `i18n/loader.py` |
+| Dema | `transcription/transcribe.py` → `transcribe(encounter_id, audio_path) -> dict` | `ui/review_screen.py` → `render(ctx)` |
+| Shahd | `documentation_agent/draft_note.py` → `draft_note(transcript) -> dict` | `ui/note_screen.py` → `render(ctx)` |
+| Jana | `services_guide/referral.py` → `build_referral(note, transcript) -> dict` | `ui/referral_screen.py` → `render(ctx)` |
+| Duha | `core/` (orchestrator, validation, audit, wiring), `app.py` | `ui/layout.py`, `ui/audit_screen.py`, `i18n/loader.py` |
 
 Rules for everyone:
 
