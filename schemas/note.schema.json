@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rafiq.local/schemas/note.schema.json",
+  "$comment": "Patterns end with (?![\\s\\S]) instead of $ so a trailing newline can never match; digits use [0-9] so non-ASCII digits are rejected.",
+  "title": "Clinical note draft",
+  "description": "Draft medical note with per-statement attribution to transcript segments (Person 2 output).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "encounter_id", "language", "status", "sections"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "encounter_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])"},
+    "language": {"enum": ["he", "en"]},
+    "status": {"enum": ["draft", "approved", "rejected"]},
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decided_by", "decided_at"],
+      "properties": {
+        "decided_by": {"type": "string", "pattern": "^[A-Za-z0-9_.@-]{1,64}(?![\\s\\S])"},
+        "decided_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z(?![\\s\\S])"}
+      }
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {"$ref": "#/$defs/section"}
+    }
+  },
+  "if": {"properties": {"status": {"const": "draft"}}, "required": ["status"]},
+  "then": {"not": {"required": ["approval"]}},
+  "else": {"required": ["approval"]},
+  "$defs": {
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "statements"],
+      "properties": {
+        "name": {"enum": ["chief_complaint", "history", "medications", "assessment", "plan", "other"]},
+        "statements": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/statement"}}
+      }
+    },
+    "statement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "kind", "source_ids"],
+      "properties": {
+        "id": {"type": "integer", "minimum": 0},
+        "text": {"type": "string", "maxLength": 2000, "pattern": "\\S"},
+        "kind": {"enum": ["patient_statement", "doctor_statement", "suggestion"]},
+        "source_ids": {
+          "type": "array",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": {"type": "integer", "minimum": 0}
+        }
+      },
+      "if": {"properties": {"kind": {"const": "suggestion"}}, "required": ["kind"]},
+      "else": {"properties": {"source_ids": {"minItems": 1}}}
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "app": {
+    "title": "מלווה הרופא והמטופל",
+    "disclaimer": "המערכת מסייעת לרופא ואינה מחליפה את שיקול דעתו. כל התוצרים דורשים בדיקה של הרופא."
+  },
+  "lang": {"label": "שפה", "ar": "العربية", "en": "English", "he": "עברית"},
+  "nav": {"title": "ניווט", "transcript": "תמלול", "note": "סיכום רפואי", "referral": "הפניה", "audit": "יומן ביקורת"},
+  "state": {
+    "label": "מצב הביקור",
+    "created": "טרם התחיל",
+    "transcribed": "תומלל",
+    "note_drafted": "טיוטה ממתינה לבדיקה",
+    "note_approved": "הטיוטה אושרה",
+    "note_rejected": "הטיוטה נדחתה",
+    "referral_ready": "ההפניה מוכנה",
+    "completed": "הביקור הושלם"
+  },
+  "common": {
+    "approve": "אישור", "reject": "דחייה", "start": "התחלה", "loading": "טוען…",
+    "not_wired": "המסך עדיין לא מחובר.", "no_encounter": "אין ביקור פעיל.", "list_separator": "; "
+  },
+  "error": {"blocked": "הפעולה נחסמה: {reasons}", "generic": "משהו השתבש. נסו שוב."},
+  "reason": {
+    "schema_consistency": "הנתונים אינם תקינים או אינם עקביים עם שאר הביקור.",
+    "draft_is_unapproved": "הטיוטה חייבת להישאר טיוטה עד לאישור הרופא.",
+    "speaker_attribution": "משפט יוחס לדובר הלא נכון (מטופל או רופא).",
+    "low_confidence_uncorrected": "ישנם משפטים ברמת ביטחון נמוכה שדורשים בדיקה ותיקון של הרופא לפני האישור.",
+    "referral_requires_approved_note": "לא ניתן להפיק הפניה לפני שהרופא אישר את הטיוטה.",
+    "invalid_audio_ref": "קובץ האודיו אינו תקין.",
+    "invalid_state": "הפעולה אינה זמינה במצב הנוכחי ({state}).",
+    "invalid_decision": "החלטה לא תקינה.",
+    "unauthenticated": "הכניסה אינה תקפה או שפג תוקפה. יש להיכנס מחדש.",
+    "unknown_segment": "המשפט המבוקש לא נמצא.",
+    "module_failed": "לא ניתן היה לבצע את הפעולה. נסו שוב או המשיכו בתיעוד ידני.",
+    "unknown": "הפעולה נחסמה מסיבה לא ידועה."
+  },
+  "login": {
+    "title": "כניסה",
+    "doctor_id": "מזהה רופא",
+    "password": "סיסמה",
+    "submit": "כניסה",
+    "invalid_credentials": "מזהה הרופא או הסיסמה שגויים.",
+    "locked": "יותר מדי ניסיונות כושלים. נסו שוב מאוחר יותר.",
+    "service_unavailable": "הכניסה אינה זמינה זמנית. נסו שוב מאוחר יותר.",
+    "expired": "תוקף ההתחברות פג. יש להיכנס מחדש.",
+    "no_doctors": "לא הוגדרו חשבונות רופאים. יש לבקש ממנהל המערכת להריץ: python3 -m core.auth add DOCTOR_ID",
+    "signed_in_as": "מחובר בתור {doctor}",
+    "logout": "יציאה"
+  },
+  "audit": {
+    "chain_ok": "שרשרת הביקורת אומתה ({count} אירועים).",
+    "chain_broken": "שרשרת הביקורת שבורה באירוע {id}. אין להסתמך על יומן זה.",
+    "empty": "טרם נרשמו אירועים לביקור זה.",
+    "col_time": "זמן", "col_stage": "שלב", "col_event": "אירוע", "col_actor": "מבצע", "col_sources": "מקורות"
+  }
+}

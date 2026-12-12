@@ -1,0 +1,56 @@
+{
+  "app": {
+    "title": "Doctor & Patient Companion",
+    "disclaimer": "This system assists the doctor and does not replace their judgment. Every output requires doctor review."
+  },
+  "lang": {"label": "Language", "ar": "العربية", "en": "English", "he": "עברית"},
+  "nav": {"title": "Navigation", "transcript": "Transcript", "note": "Medical note", "referral": "Referral", "audit": "Audit log"},
+  "state": {
+    "label": "Encounter status",
+    "created": "Not started",
+    "transcribed": "Transcribed",
+    "note_drafted": "Draft awaiting review",
+    "note_approved": "Note approved",
+    "note_rejected": "Note rejected",
+    "referral_ready": "Referral ready",
+    "completed": "Encounter completed"
+  },
+  "common": {
+    "approve": "Approve", "reject": "Reject", "start": "Start", "loading": "Loading…",
+    "not_wired": "This screen is not connected yet.", "no_encounter": "No active encounter.", "list_separator": "; "
+  },
+  "error": {"blocked": "The step was blocked: {reasons}", "generic": "Something went wrong. Please try again."},
+  "reason": {
+    "schema_consistency": "The data is invalid or inconsistent with the rest of the encounter.",
+    "draft_is_unapproved": "The note must stay a draft until the doctor approves it.",
+    "speaker_attribution": "A statement is attributed to the wrong speaker (patient or doctor).",
+    "low_confidence_uncorrected": "Some low-confidence sentences need the doctor's review and correction before approval.",
+    "referral_requires_approved_note": "A referral cannot be issued before the doctor approves the note.",
+    "invalid_audio_ref": "The audio file is not valid.",
+    "invalid_state": "This step is not available in the current state ({state}).",
+    "invalid_decision": "Invalid decision.",
+    "unauthenticated": "Your sign-in is not valid or has expired. Please sign in again.",
+    "unknown_segment": "The requested sentence was not found.",
+    "module_failed": "The step could not be completed. Try again or continue with manual documentation.",
+    "unknown": "The step was blocked for an unknown reason."
+  },
+  "login": {
+    "title": "Sign in",
+    "doctor_id": "Doctor ID",
+    "password": "Password",
+    "submit": "Sign in",
+    "invalid_credentials": "Incorrect doctor ID or password.",
+    "locked": "Too many failed attempts. Try again later.",
+    "service_unavailable": "Sign-in is temporarily unavailable. Try again later.",
+    "expired": "Your session expired. Please sign in again.",
+    "no_doctors": "No doctor accounts are configured. Ask an administrator to run: python3 -m core.auth add DOCTOR_ID",
+    "signed_in_as": "Signed in as {doctor}",
+    "logout": "Sign out"
+  },
+  "audit": {
+    "chain_ok": "Audit chain verified ({count} events).",
+    "chain_broken": "The audit chain is broken at event {id}. Do not rely on this log.",
+    "empty": "No events recorded for this encounter yet.",
+    "col_time": "Time", "col_stage": "Stage", "col_event": "Event", "col_actor": "Actor", "col_sources": "Sources"
+  }
+}

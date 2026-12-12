@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rafiq.local/schemas/transcript.schema.json",
+  "$comment": "Patterns end with (?![\\s\\S]) instead of $ so a trailing newline can never match; digits use [0-9] so non-ASCII digits are rejected.",
+  "title": "Transcript",
+  "description": "Time-aligned, doctor-correctable transcript of one encounter (Person 1 output).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "encounter_id", "segments"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "encounter_id": {"$ref": "#/$defs/encounterId"},
+    "segments": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2000,
+      "items": {"$ref": "#/$defs/segment"}
+    }
+  },
+  "$defs": {
+    "encounterId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])"},
+    "segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "start", "end", "text", "lang", "corrected"],
+      "properties": {
+        "id": {"type": "integer", "minimum": 0},
+        "start": {"type": "number", "minimum": 0},
+        "end": {"type": "number", "minimum": 0},
+        "text": {"type": "string", "maxLength": 4000, "pattern": "\\S"},
+        "lang": {"enum": ["ar", "en", "he"]},
+        "corrected": {"type": "boolean"},
+        "speaker": {"enum": ["patient", "doctor", "unknown"]},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    }
+  }
+}
