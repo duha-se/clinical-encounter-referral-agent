@@ -861,18 +861,76 @@ class ReadOnlyCatalogTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
 
 
+# --------------------------------------------------------------------------
+# Test notes follow whichever note.schema.json version is checked out
+# --------------------------------------------------------------------------
+# The Jana branch carries note schema v1.0, while main has v1.1 (schema_version
+# "1.1"; a "suggestion" statement then requires "references" and may carry
+# "review_status"). Test notes are adapted to the local schema so the same
+# tests run on both. Only test data changes; the module is untouched.
+NOTE_SCHEMA = json.loads((COMMITTED_DB.parent.parent / "schemas" / "note.schema.json").read_text(encoding="utf-8"))
+NOTE_SCHEMA_VERSION = NOTE_SCHEMA["properties"]["schema_version"]["const"]
+
+
+def _statement_properties(node) -> dict:
+    """The properties of the statement object in note.schema.json (the object that defines "kind")."""
+    if isinstance(node, dict):
+        props = node.get("properties")
+        if isinstance(props, dict) and "kind" in props:
+            return props
+        children = node.values()
+    elif isinstance(node, list):
+        children = node
+    else:
+        return {}
+    for child in children:
+        found = _statement_properties(child)
+        if found:
+            return found
+    return {}
+
+
+SUGGESTIONS_NEED_REVIEW_FIELDS = "references" in _statement_properties(NOTE_SCHEMA)
+# Same synthetic placeholder as the team fixtures on main (tests/fixtures.py); not a real reference.
+SYNTHETIC_REFERENCE = "[synthetic] clinical guideline placeholder"
+# "accepted": a note can be approved only after its suggestions are reviewed, and the
+# Services Guide must ignore an AI suggestion even when the doctor accepted it.
+SUGGESTION_REVIEW_STATUS = "accepted"
+
+
+def to_local_note_schema(note: dict) -> dict:
+    """A copy of a synthetic note in the format of the checked-out note.schema.json."""
+    note = json.loads(json.dumps(note))
+    note["schema_version"] = NOTE_SCHEMA_VERSION
+    if SUGGESTIONS_NEED_REVIEW_FIELDS:
+        for section in note["sections"]:
+            for statement in section["statements"]:
+                if statement.get("kind") == "suggestion":
+                    statement.setdefault("references", [SYNTHETIC_REFERENCE])
+                    statement.setdefault("review_status", SUGGESTION_REVIEW_STATUS)
+    return note
+
+
+def local_scenario(scenario: dict) -> dict:
+    """A copy of a scenario whose note follows the checked-out note.schema.json."""
+    scenario = json.loads(json.dumps(scenario))
+    if scenario.get("note") is not None:
+        scenario["note"] = to_local_note_schema(scenario["note"])
+    return scenario
+
+
 def approved_note(plan: list[tuple[str, str]], other_sections: list[dict] | None = None,
                   status: str = "approved") -> dict:
     """A synthetic note; plan is a list of (kind, text)."""
     note = {
-        "schema_version": "1.0", "encounter_id": "enc_test", "language": "he", "status": status,
+        "schema_version": NOTE_SCHEMA_VERSION, "encounter_id": "enc_test", "language": "he", "status": status,
         "sections": (other_sections or []) + [{"name": "plan", "statements": [
             {"id": 10 + i, "text": text, "kind": kind, "source_ids": [] if kind == "suggestion" else [1]}
             for i, (kind, text) in enumerate(plan)]}],
     }
     if status != "draft":
         note["approval"] = {"decided_by": "dr_test", "decided_at": "2026-12-16T10:00:00Z"}
-    return note
+    return to_local_note_schema(note)
 
 
 class PlanMatchingTests(SearchTestCase):
@@ -1604,7 +1662,7 @@ from services_guide import run_scenarios  # noqa: E402
 
 class ScenarioTests(SearchTestCase):
     def test_all_scenarios_pass(self):
-        scenarios = run_scenarios.load_scenarios()
+        scenarios = [local_scenario(s) for s in run_scenarios.load_scenarios()]
         self.assertGreaterEqual(len(scenarios), 8)
         for scenario in scenarios:
             with self.subTest(scenario["id"]):
@@ -1614,13 +1672,13 @@ class ScenarioTests(SearchTestCase):
 
     def test_scenario_notes_follow_the_shared_note_schema(self):
         from core.validate_schemas import validate
-        for scenario in run_scenarios.load_scenarios():
+        for scenario in map(local_scenario, run_scenarios.load_scenarios()):
             if scenario.get("note") is not None:
                 with self.subTest(scenario["id"]):
                     self.assertEqual(validate("note", scenario["note"]), [])
 
     def test_the_runner_reports_wrong_expectations(self):
-        scenario = json.loads(json.dumps(run_scenarios.load_scenarios()[0]))
+        scenario = local_scenario(run_scenarios.load_scenarios()[0])
         scenario["doctor_selections"][0]["expect_codes"] = [["CLALIT", "L5378"]]
         scenario["expected"]["items"][0]["status"] = "not_found"
         failed = [c.step for c in run_scenarios.run_scenario(scenario, self.catalog) if not c.ok]
