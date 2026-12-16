@@ -1,0 +1,69 @@
+{
+  "id": "s01_single_service_he",
+  "title": "One referral in a Hebrew plan",
+  "_note": "All patient data in this file is synthetic.",
+  "note": {
+    "schema_version": "1.0",
+    "encounter_id": "enc_s01",
+    "language": "he",
+    "status": "approved",
+    "sections": [
+      {
+        "name": "chief_complaint",
+        "statements": [
+          {
+            "id": 1,
+            "text": "דימום רקטלי קל מזה חודש",
+            "kind": "patient_statement",
+            "source_ids": [
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "name": "plan",
+        "statements": [
+          {
+            "id": 10,
+            "text": "הפניה לקולונוסקופיה",
+            "kind": "doctor_statement",
+            "source_ids": [
+              2
+            ]
+          }
+        ]
+      }
+    ],
+    "approval": {
+      "decided_by": "dr_demo",
+      "decided_at": "2026-12-16T10:00:00Z"
+    }
+  },
+  "expected": {
+    "status": "found",
+    "items": [
+      {
+        "statement_id": 10,
+        "status": "found",
+        "suggested": [
+          "svc_colonoscopy_diag"
+        ],
+        "needs_review": []
+      }
+    ]
+  },
+  "doctor_selections": [
+    {
+      "statement_id": 10,
+      "service_id": "svc_colonoscopy_diag",
+      "expect": "pending",
+      "expect_codes": [
+        [
+          "MOH",
+          "L5378"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "id": "s08_manual_search",
+  "title": "The doctor searches by name in Arabic, Hebrew and English",
+  "_note": "All patient data in this file is synthetic.",
+  "note": null,
+  "manual_searches": [
+    {
+      "query": "تخطيط قلب",
+      "expect_status": "found",
+      "expect_matches": [
+        "svc_ecg"
+      ],
+      "select": "svc_ecg",
+      "expect_selection": "pending",
+      "expect_codes": [
+        [
+          "MOH",
+          "93000"
+        ]
+      ]
+    },
+    {
+      "query": "رَنِينُ الدِّمَاغ",
+      "expect_status": "found",
+      "expect_matches": [
+        "svc_mri_brain"
+      ]
+    },
+    {
+      "query": "MRI ראש",
+      "expect_status": "found",
+      "expect_matches": [
+        "svc_mri_brain"
+      ],
+      "select": "svc_mri_brain",
+      "expect_selection": "pending",
+      "expect_codes": [
+        [
+          "MOH",
+          "70551"
+        ]
+      ]
+    },
+    {
+      "query": "אולטרסאונד בטן",
+      "expect_status": "found",
+      "expect_matches": [
+        "svc_us_abdomen"
+      ]
+    },
+    {
+      "query": "carotid duplex",
+      "expect_status": "found",
+      "expect_matches": [
+        "svc_duplex_neck_arteries"
+      ]
+    },
+    {
+      "query": "mammo",
+      "expect_status": "candidates",
+      "expect_candidates": [
+        "svc_mammography_bilat"
+      ],
+      "select": "svc_mammography_bilat",
+      "expect_selection": "pending",
+      "expect_codes": [
+        [
+          "MOH",
+          "77056"
+        ]
+      ]
+    },
+    {
+      "query": "MRI knee",
+      "expect_status": "not_found",
+      "select": "svc_mri_brain",
+      "expect_selection": "refused"
+    },
+    {
+      "query": "CT angiography",
+      "expect_status": "needs_review",
+      "expect_excluded": [
+        "svc_ct"
+      ],
+      "select": "svc_ct",
+      "expect_selection": "refused"
+    },
+    {
+      "query": "إيكو قلب لطفل",
+      "expect_status": "needs_review",
+      "expect_excluded": [
+        "svc_echo_tte_adult"
+      ]
+    },
+    {
+      "query": "קולונוסקופיה לאוכלוסיה בסיכון",
+      "expect_status": "needs_review",
+      "expect_excluded": [
+        "svc_colonoscopy_diag"
+      ]
+    }
+  ]
+}

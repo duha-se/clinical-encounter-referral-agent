@@ -1,0 +1,103 @@
+{
+  "id": "s03_conflicts_and_not_found",
+  "title": "Matched, needs-review and not-found statements side by side",
+  "_note": "All patient data in this file is synthetic.",
+  "note": {
+    "schema_version": "1.0",
+    "encounter_id": "enc_s03",
+    "language": "he",
+    "status": "approved",
+    "sections": [
+      {
+        "name": "plan",
+        "statements": [
+          {
+            "id": 10,
+            "text": "אק\"ג ואקו לב לילד",
+            "kind": "doctor_statement",
+            "source_ids": [
+              2
+            ]
+          },
+          {
+            "id": 11,
+            "text": "MRI של הברך",
+            "kind": "doctor_statement",
+            "source_ids": [
+              3
+            ]
+          },
+          {
+            "id": 12,
+            "text": "CT אנגיוגרפיה של הצוואר",
+            "kind": "doctor_statement",
+            "source_ids": [
+              4
+            ]
+          }
+        ]
+      }
+    ],
+    "approval": {
+      "decided_by": "dr_demo",
+      "decided_at": "2026-12-16T10:00:00Z"
+    }
+  },
+  "expected": {
+    "status": "needs_review",
+    "items": [
+      {
+        "statement_id": 10,
+        "status": "needs_review",
+        "suggested": [
+          "svc_ecg"
+        ],
+        "needs_review": [
+          "svc_echo_tte_adult"
+        ]
+      },
+      {
+        "statement_id": 11,
+        "status": "not_found",
+        "suggested": [],
+        "needs_review": []
+      },
+      {
+        "statement_id": 12,
+        "status": "needs_review",
+        "suggested": [],
+        "needs_review": [
+          "svc_ct"
+        ]
+      }
+    ]
+  },
+  "doctor_selections": [
+    {
+      "statement_id": 10,
+      "service_id": "svc_ecg",
+      "expect": "pending",
+      "expect_codes": [
+        [
+          "MOH",
+          "93000"
+        ]
+      ]
+    },
+    {
+      "statement_id": 10,
+      "service_id": "svc_echo_tte_adult",
+      "expect": "refused"
+    },
+    {
+      "statement_id": 11,
+      "service_id": "svc_mri_brain",
+      "expect": "refused"
+    },
+    {
+      "statement_id": 12,
+      "service_id": "svc_ct",
+      "expect": "refused"
+    }
+  ]
+}

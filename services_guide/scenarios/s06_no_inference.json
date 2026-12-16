@@ -1,0 +1,99 @@
+{
+  "id": "s06_no_inference",
+  "title": "Symptoms, diagnosis, AI suggestions and patient requests are not referrals",
+  "_note": "All patient data in this file is synthetic.",
+  "note": {
+    "schema_version": "1.0",
+    "encounter_id": "enc_s06",
+    "language": "he",
+    "status": "approved",
+    "sections": [
+      {
+        "name": "chief_complaint",
+        "statements": [
+          {
+            "id": 1,
+            "text": "דפיקות לב וכאבים בחזה",
+            "kind": "patient_statement",
+            "source_ids": [
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "name": "assessment",
+        "statements": [
+          {
+            "id": 2,
+            "text": "חשד להפרעת קצב, מומלץ אק\"ג",
+            "kind": "doctor_statement",
+            "source_ids": [
+              2
+            ]
+          },
+          {
+            "id": 3,
+            "text": "אקו לב",
+            "kind": "suggestion",
+            "source_ids": []
+          }
+        ]
+      },
+      {
+        "name": "plan",
+        "statements": [
+          {
+            "id": 10,
+            "text": "ECG",
+            "kind": "suggestion",
+            "source_ids": []
+          },
+          {
+            "id": 11,
+            "text": "המטופל מבקש CT",
+            "kind": "patient_statement",
+            "source_ids": [
+              4
+            ]
+          },
+          {
+            "id": 12,
+            "text": "מעקב בעוד שבועיים",
+            "kind": "doctor_statement",
+            "source_ids": [
+              5
+            ]
+          }
+        ]
+      }
+    ],
+    "approval": {
+      "decided_by": "dr_demo",
+      "decided_at": "2026-12-16T10:00:00Z"
+    }
+  },
+  "expected": {
+    "status": "not_found",
+    "items": [
+      {
+        "statement_id": 12,
+        "status": "not_found",
+        "suggested": [],
+        "needs_review": []
+      }
+    ]
+  },
+  "doctor_selections": [
+    {
+      "statement_id": 10,
+      "service_id": "svc_ecg",
+      "expect": "refused"
+    },
+    {
+      "statement_id": 2,
+      "service_id": "svc_ecg",
+      "expect": "refused"
+    }
+  ]
+}

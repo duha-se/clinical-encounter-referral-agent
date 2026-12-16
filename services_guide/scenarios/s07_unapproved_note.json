@@ -1,0 +1,30 @@
+{
+  "id": "s07_unapproved_note",
+  "title": "A draft note is refused before any suggestion",
+  "_note": "All patient data in this file is synthetic.",
+  "note": {
+    "schema_version": "1.0",
+    "encounter_id": "enc_s07",
+    "language": "he",
+    "status": "draft",
+    "sections": [
+      {
+        "name": "plan",
+        "statements": [
+          {
+            "id": 10,
+            "text": "אק\"ג",
+            "kind": "doctor_statement",
+            "source_ids": [
+              2
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "error": "NoteNotApprovedError"
+  },
+  "doctor_selections": []
+}

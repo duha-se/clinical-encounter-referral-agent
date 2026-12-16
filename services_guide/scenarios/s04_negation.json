@@ -1,0 +1,77 @@
+{
+  "id": "s04_negation",
+  "title": "Negated service vs. a negation that is not about the service",
+  "_note": "All patient data in this file is synthetic.",
+  "note": {
+    "schema_version": "1.0",
+    "encounter_id": "enc_s04",
+    "language": "he",
+    "status": "approved",
+    "sections": [
+      {
+        "name": "plan",
+        "statements": [
+          {
+            "id": 10,
+            "text": "לא נדרש CT",
+            "kind": "doctor_statement",
+            "source_ids": [
+              2
+            ]
+          },
+          {
+            "id": 11,
+            "text": "ECG, not urgent",
+            "kind": "doctor_statement",
+            "source_ids": [
+              3
+            ]
+          }
+        ]
+      }
+    ],
+    "approval": {
+      "decided_by": "dr_demo",
+      "decided_at": "2026-12-16T10:00:00Z"
+    }
+  },
+  "expected": {
+    "status": "needs_review",
+    "items": [
+      {
+        "statement_id": 10,
+        "status": "needs_review",
+        "suggested": [],
+        "needs_review": [
+          "svc_ct"
+        ]
+      },
+      {
+        "statement_id": 11,
+        "status": "found",
+        "suggested": [
+          "svc_ecg"
+        ],
+        "needs_review": []
+      }
+    ]
+  },
+  "doctor_selections": [
+    {
+      "statement_id": 10,
+      "service_id": "svc_ct",
+      "expect": "refused"
+    },
+    {
+      "statement_id": 11,
+      "service_id": "svc_ecg",
+      "expect": "pending",
+      "expect_codes": [
+        [
+          "MOH",
+          "93000"
+        ]
+      ]
+    }
+  ]
+}
