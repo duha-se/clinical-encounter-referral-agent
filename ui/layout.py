@@ -9,6 +9,7 @@ placeholder is shown.
 from __future__ import annotations
 
 import importlib
+import os
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, MutableMapping, Sequence
@@ -17,7 +18,7 @@ from core.audit_log import AuditLog
 from core.orchestrator import Encounter, Orchestrator, State
 from i18n.loader import LANGUAGES, Translator, normalize_language
 
-PAGE_IDS = ("transcript", "note", "referral", "audit")
+PAGE_IDS = ("transcript", "note", "referral", "audit", "demo")
 KEY_LANG, KEY_PAGE, KEY_ENCOUNTER, KEY_DOCTOR = "lang", "page", "encounter", "doctor_id"
 DEFAULT_DOCTOR = "doctor"
 
@@ -41,6 +42,7 @@ _SCREEN_MODULES = {
     "note": "ui.note_screen",
     "referral": "ui.referral_screen",
     "audit": "ui.audit_screen",
+    "demo": "ui.demo_screen",
 }
 _KNOWN_STATES = frozenset(s.value for s in State)
 _CODE_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
@@ -50,23 +52,31 @@ _DOCTOR_DROP_RE = re.compile(r"[^A-Za-z0-9_.@-]")
 # --------------------------------------------------------------------------
 # Navigation
 # --------------------------------------------------------------------------
-def available_pages(state: State | None) -> tuple[str, ...]:
-    """Pages the user may open in this encounter state."""
-    return _PAGES_BY_STATE[state]
+def demo_enabled() -> bool:
+    """The demo page exists only when RAFIQ_DEMO=1."""
+    return os.environ.get("RAFIQ_DEMO") == "1"
 
 
-def default_page(state: State | None) -> str:
+def available_pages(state: State | None, demo: bool = False) -> tuple[str, ...]:
+    """Pages the user may open in this encounter state (plus the demo page in demo mode)."""
+    pages = _PAGES_BY_STATE[state]
+    return pages + ("demo",) if demo else pages
+
+
+def default_page(state: State | None, demo: bool = False) -> str:
+    if demo and state in (None, State.CREATED):
+        return "demo"
     return _DEFAULT_PAGE[state]
 
 
-def sanitize_page(requested: Any, state: State | None) -> str:
+def sanitize_page(requested: Any, state: State | None, demo: bool = False) -> str:
     """Return ``requested`` only if it is an allowed page; else the state's default.
 
     Guards against URL or session tampering (``?page=referral`` before approval).
     """
-    if isinstance(requested, str) and requested in available_pages(state):
+    if isinstance(requested, str) and requested in available_pages(state, demo):
         return requested
-    return default_page(state)
+    return default_page(state, demo)
 
 
 # --------------------------------------------------------------------------
@@ -112,7 +122,7 @@ def get_encounter(state: Mapping[str, Any]) -> Encounter | None:
     return enc if isinstance(enc, Encounter) else None
 
 
-def init_session(state: MutableMapping[str, Any], query: Mapping[str, Any] | None = None) -> None:
+def init_session(state: MutableMapping[str, Any], query: Mapping[str, Any] | None = None, *, demo: bool = False) -> None:
     """Initialise and re-sanitise session values on every run (never trusts stored values)."""
     if KEY_LANG not in state:
         state[KEY_LANG] = normalize_language(_first(query, "lang"))
@@ -121,7 +131,7 @@ def init_session(state: MutableMapping[str, Any], query: Mapping[str, Any] | Non
     enc = get_encounter(state)
     state[KEY_ENCOUNTER] = enc
     requested = state.get(KEY_PAGE) or _first(query, "page")
-    state[KEY_PAGE] = sanitize_page(requested, enc.state if enc else None)
+    state[KEY_PAGE] = sanitize_page(requested, enc.state if enc else None, demo)
 
 
 @dataclass(frozen=True)
@@ -144,6 +154,9 @@ class ScreenContext:
 
     def set_encounter(self, encounter: Encounter) -> None:
         self.state[KEY_ENCOUNTER] = encounter
+
+    def clear_encounter(self) -> None:
+        self.state[KEY_ENCOUNTER] = None
 
 
 # --------------------------------------------------------------------------
@@ -224,12 +237,13 @@ def render_shell(*, tr: Translator, state: MutableMapping[str, Any]) -> str:
     configure_page(tr)
     enc = get_encounter(state)
     current = enc.state if enc else None
-    pages = available_pages(current)
-    state[KEY_PAGE] = sanitize_page(state.get(KEY_PAGE), current)
+    demo = demo_enabled()
+    pages = available_pages(current, demo)
+    state[KEY_PAGE] = sanitize_page(state.get(KEY_PAGE), current, demo)
 
     def on_page() -> None:
         latest = get_encounter(state)
-        state[KEY_PAGE] = sanitize_page(state.get("page_radio"), latest.state if latest else None)
+        state[KEY_PAGE] = sanitize_page(state.get("page_radio"), latest.state if latest else None, demo)
 
     def on_doctor() -> None:
         state[KEY_DOCTOR] = sanitize_doctor_id(state.get("doctor_input"))

@@ -10,7 +10,8 @@ from tests.fixtures import mock_note_drafter, mock_referral_service, mock_transc
 from tests.harness import OrchestratorTestCase
 
 DOCTOR = "dr_fuzz"
-OPS = ("start", "start_bad", "draft", "approve", "reject", "bad_decision", "correct", "correct_bad", "refer", "complete")
+OPS = ("start", "start_bad", "start_no_consent", "draft", "review", "edit", "approve", "reject", "bad_decision",
+       "correct", "correct_bad", "refer", "complete")
 
 
 class StateMachineFuzzTests(OrchestratorTestCase):
@@ -35,6 +36,8 @@ class StateMachineFuzzTests(OrchestratorTestCase):
                 note.update(status="approved", approval={"decided_by": "model", "decided_at": "2026-12-07T10:00:00Z"})
             elif roll < 0.3:
                 note["sections"][0]["statements"][0]["source_ids"] = [99]
+            elif roll < 0.4:
+                note["sections"][1]["statements"][0]["review_status"] = "accepted"  # a module may not pre-review
             return note
 
         def referrals(note, transcript):
@@ -52,6 +55,9 @@ class StateMachineFuzzTests(OrchestratorTestCase):
         note, referral = enc.note, enc.referral
         if enc.state in (State.NOTE_APPROVED, State.REFERRAL_READY, State.COMPLETED):
             self.assertEqual((note["status"], note["approval"]["decided_by"]), ("approved", DOCTOR))
+            pending = [st["id"] for sec in note["sections"] for st in sec["statements"]
+                       if st["kind"] == "suggestion" and st.get("review_status", "pending") == "pending"]
+            self.assertEqual(pending, [], "an approved note must have no unreviewed suggestion")
         if enc.state == State.NOTE_DRAFTED:
             self.assertEqual(note["status"], "draft")
             self.assertNotIn("approval", note)
@@ -74,7 +80,7 @@ class StateMachineFuzzTests(OrchestratorTestCase):
         return {
             State.CREATED: "start",
             State.TRANSCRIBED: "draft",
-            State.NOTE_DRAFTED: rng.choice(("approve", "approve", "reject", "correct")),
+            State.NOTE_DRAFTED: rng.choice(("review", "approve", "approve", "reject", "correct", "edit")),
             State.NOTE_REJECTED: "draft",
             State.NOTE_APPROVED: rng.choice(("refer", "refer", "complete")),
         }.get(enc.state, rng.choice(OPS))
@@ -90,12 +96,17 @@ class StateMachineFuzzTests(OrchestratorTestCase):
             op = self.natural_op(rng, enc) if rng.random() < 0.6 else rng.choice(OPS)
             before = (enc.state, copy.deepcopy(enc.transcript), copy.deepcopy(enc.note), copy.deepcopy(enc.referral))
             events_before = len(self.audit.events(eid, limit=10_000))
-            if op in ("start", "start_bad"):
-                result = orch.start(eid, "visit.wav" if op == "start" else "missing.wav")
+            if op in ("start", "start_bad", "start_no_consent"):
+                result = orch.start(eid, "visit.wav" if op != "start_bad" else "missing.wav",
+                                    consent=op != "start_no_consent", recorded_by="dr_levi")
                 if result.ok:
                     enc = result.encounter
             elif op == "draft":
                 result = orch.draft_note(enc)
+            elif op == "review":
+                result = orch.review_suggestion(enc, rng.choice((2, 2, 99)), rng.choice(("accepted", "rejected", "maybe")), doctor)
+            elif op == "edit":
+                result = orch.edit_statement(enc, rng.choice((1, 2, 3, 99)), rng.choice(("edited text", "  ")), doctor)
             elif op in ("approve", "reject"):
                 result = orch.decide_note(enc, "approved" if op == "approve" else "rejected", doctor)
             elif op == "bad_decision":
@@ -110,7 +121,7 @@ class StateMachineFuzzTests(OrchestratorTestCase):
                 result = orch.complete_without_referral(enc, doctor)
             label = f"seed={seed} step={step} op={op}"
             self.assertGreater(len(self.audit.events(eid, limit=10_000)), events_before, f"{label}: every step must be audited")
-            if not result.ok and op not in ("start", "start_bad"):
+            if not result.ok and op not in ("start", "start_bad", "start_no_consent"):
                 self.assertEqual((enc.state, enc.transcript, enc.note, enc.referral), before, f"{label}: failed step changed state")
             self.check_invariants(enc, eid)
 

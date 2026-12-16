@@ -36,6 +36,33 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(layout.sanitize_page("referral", State.NOTE_APPROVED), "referral")
 
 
+class DemoPageTests(unittest.TestCase):
+    def test_demo_page_exists_only_in_demo_mode(self):
+        for state in (None, *State):
+            with self.subTest(state):
+                self.assertNotIn("demo", layout.available_pages(state))
+                self.assertEqual(layout.available_pages(state, demo=True)[-1], "demo")
+        self.assertEqual(layout.sanitize_page("demo", State.TRANSCRIBED), "transcript")
+        self.assertEqual(layout.sanitize_page("demo", State.TRANSCRIBED, demo=True), "demo")
+
+    def test_a_fresh_demo_session_opens_on_the_demo_page(self):
+        self.assertEqual(layout.default_page(None, demo=True), "demo")
+        self.assertEqual(layout.default_page(State.NOTE_DRAFTED, demo=True), "note")
+        state: dict = {}
+        layout.init_session(state, demo=True)
+        self.assertEqual(state["page"], "demo")
+        state = {}
+        layout.init_session(state, {"page": "demo"})
+        self.assertEqual(state["page"], "transcript")  # not allowed outside demo mode
+
+    def test_demo_flag_comes_from_the_environment(self):
+        for value, expected in (("1", True), ("0", False), ("", False), ("true", False), (None, False)):
+            with self.subTest(value):
+                env = {} if value is None else {"RAFIQ_DEMO": value}
+                with mock.patch.dict("os.environ", env, clear=True):
+                    self.assertEqual(layout.demo_enabled(), expected)
+
+
 class CssTests(unittest.TestCase):
     def test_direction_is_applied_and_code_stays_ltr(self):
         rtl, ltr = layout.page_css("rtl"), layout.page_css("ltr")
@@ -169,8 +196,8 @@ class ReasonMessageTests(OrchestratorTestCase):
             return note
 
         orch = self.build()
-        results = [orch.start(EID, "nope.wav"), self.build(transcriber=boom).start(EID, "visit.wav"),
-                   self.build(transcriber=lambda e, p: None).start(EID, "visit.wav")]
+        results = [orch.start(EID, "nope.wav", consent=True, recorded_by="dr_levi"), self.build(transcriber=boom).start(EID, "visit.wav", consent=True, recorded_by="dr_levi"),
+                   self.build(transcriber=lambda e, p: None).start(EID, "visit.wav", consent=True, recorded_by="dr_levi")]
         enc = self.started(orch)
         results.append(orch.refer(enc))
         results.append(self.build(drafter=self_approving).draft_note(self.started(self.build())))
@@ -236,10 +263,11 @@ class WiringTests(OrchestratorTestCase):
                           referrals=demo_modules.demo_build_referral)
         enc = self.started(orch)
         self.assertTrue(orch.draft_note(enc).ok)
-        blocked = orch.decide_note(enc, "approved", self.dr)  # demo segment 1 is deliberately low-confidence
-        self.assertEqual(blocked.reasons, ("low_confidence_uncorrected",))
+        blocked = orch.decide_note(enc, "approved", self.dr)  # demo segment 1 is low-confidence, the suggestion is pending
+        self.assertEqual(blocked.reasons, ("low_confidence_uncorrected", "suggestions_unreviewed"))
         self.assertTrue(orch.correct_segment(enc, 1, "عندي وجع بالركبة من أسبوعين", self.dr).ok)
         self.assertTrue(orch.draft_note(enc).ok)
+        self.assertTrue(orch.review_suggestion(enc, 2, "accepted", self.dr).ok)
         self.assertTrue(orch.decide_note(enc, "approved", self.dr).ok)
         self.assertTrue(orch.refer(enc).ok)
 
