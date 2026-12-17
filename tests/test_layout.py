@@ -292,10 +292,15 @@ class WiringTests(OrchestratorTestCase):
             wiring.load_modules(demo=True)
 
     def test_env_flag_controls_demo(self):
-        with mock.patch.dict("os.environ", {"RAFIQ_DEMO": "1"}):
-            self.assertIs(wiring.load_modules().note_drafter, demo_modules.demo_draft_note)
-        with mock.patch.dict("os.environ", {"RAFIQ_DEMO": "0"}), self.assertRaises(wiring.WiringError):
-            wiring.load_modules()
+        def missing(name):
+            raise ModuleNotFoundError(name, name=name)
+
+        # Simulate missing modules. Only wiring's reference to importlib is replaced.
+        with mock.patch.object(wiring, "importlib", mock.Mock(import_module=missing)):
+            with mock.patch.dict("os.environ", {"RAFIQ_DEMO": "1"}):
+                self.assertIs(wiring.load_modules().note_drafter, demo_modules.demo_draft_note)
+            with mock.patch.dict("os.environ", {"RAFIQ_DEMO": "0"}), self.assertRaises(wiring.WiringError):
+                wiring.load_modules()
 
 
 if __name__ == "__main__":

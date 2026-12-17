@@ -16,6 +16,18 @@ class DemoFlowTests(OrchestratorTestCase):
         modules.update(overrides)
         return self.build(**modules)
 
+    def test_review_is_skipped_when_the_drafter_has_no_suggestion(self):
+        from documentation_agent.draft_note import draft_note
+
+        run = DemoRun(self.demo_orch(drafter=draft_note), "dr.demo")
+        for _ in STEPS:
+            if run.finished:
+                break
+            self.assertTrue(run.advance().as_expected)
+        self.assertTrue(run.finished)
+        self.assertEqual(run.skipped, {"review_suggestion"})
+        self.assertEqual(run.encounter.state, State.REFERRAL_READY)
+
     def test_full_run_with_the_demo_modules(self):
         run = DemoRun(self.demo_orch(), "dr.demo")
         outcomes = []

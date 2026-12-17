@@ -60,6 +60,7 @@ class DemoRun:
         self.encounter_id = "demo_" + secrets.token_hex(4)
         self.encounter: Encounter | None = None
         self.index = 0
+        self.skipped: set[str] = set()
 
     @property
     def finished(self) -> bool:
@@ -77,7 +78,18 @@ class DemoRun:
         as_expected = result.ok == step.expect_ok
         if as_expected:
             self.index += 1
+            self._skip_review_without_suggestion()
         return DemoOutcome(step, result, as_expected)
+
+    def _skip_review_without_suggestion(self) -> None:
+        """A drafter may produce no suggestion; then there is nothing to review."""
+        step = self.next_step
+        if step is None or step.id != "review_suggestion":
+            return
+        statements = (st for sec in self.encounter.note["sections"] for st in sec["statements"])
+        if not any(st["kind"] == "suggestion" for st in statements):
+            self.skipped.add(step.id)
+            self.index += 1
 
     # ---- the steps -------------------------------------------------------
     def _start(self, consent: bool) -> StepResult:
