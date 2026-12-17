@@ -23,7 +23,7 @@ def render(ctx: ScreenContext) -> None:
     st.subheader(tr.t("nav.demo"))
     st.caption(tr.t("demo.intro"))
     for i, step in enumerate(STEPS):
-        mark = "✅" if i < run.index else ("▶️" if i == run.index else "⬜")
+        mark = "⏭️" if step.id in run.skipped else "✅" if i < run.index else ("▶️" if i == run.index else "⬜")
         st.text(f"{mark} {i + 1}. {tr.t('demo.step_' + step.id)}")
 
     left, right = st.columns(2)
