@@ -1,0 +1,934 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rafiq.local/schemas/transcript_review.schema.json",
+  "title": "Rafiq encounter transcript",
+  "description": "Transcript of one clinical encounter. CORE (shared project format): segments[] with id, start, end, text, lang, corrected. PROVISIONAL (pending team agreement): every other field and the top-level wrapper. original_text is the ASR output and never changes; text is what downstream agents read (equal to original_text until a clinician edits it, then corrected=true).",
+  "x-status": "provisional",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "encounter_id",
+    "created_at",
+    "review_status",
+    "language",
+    "audio",
+    "asr",
+    "segments"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "encounter_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_.-]+$",
+      "description": "Opaque encounter identifier. Must not contain patient names or ID numbers."
+    },
+    "created_at": {
+      "type": "string",
+      "description": "ISO-8601 UTC timestamp."
+    },
+    "data_classification": {
+      "enum": [
+        "synthetic",
+        "real"
+      ]
+    },
+    "review_status": {
+      "enum": [
+        "pending_review",
+        "in_review",
+        "clinician_approved",
+        "rejected"
+      ],
+      "description": "The transcription pipeline always writes pending_review. Only the review step may change it."
+    },
+    "language": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "code",
+        "scope"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "explicit",
+            "auto"
+          ]
+        },
+        "code": {
+          "enum": [
+            "ar",
+            "he",
+            "en"
+          ]
+        },
+        "scope": {
+          "const": "recording",
+          "description": "Whisper detects one language per recording (first 30 s). It is NOT a per-segment detection."
+        },
+        "detection_probabilities": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Auto mode only: Whisper's probabilities for the supported languages.",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "detected_outside_supported": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Auto mode: Whisper's overall top language if it is not ar/he/en."
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "sha256",
+        "duration_seconds",
+        "sample_rate_hz"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "sample_rate_hz": {
+          "const": 16000
+        }
+      }
+    },
+    "asr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "engine_version",
+        "model",
+        "device_requested",
+        "device_used",
+        "precision",
+        "decoding",
+        "fallbacks",
+        "runtime_workarounds",
+        "raw_text"
+      ],
+      "properties": {
+        "engine": {
+          "const": "openai-whisper"
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "turbo",
+            "large-v3"
+          ]
+        },
+        "device_requested": {
+          "enum": [
+            "auto",
+            "mps",
+            "cpu"
+          ]
+        },
+        "device_used": {
+          "enum": [
+            "mps",
+            "cpu"
+          ]
+        },
+        "precision": {
+          "const": "fp32"
+        },
+        "decoding": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "const": "transcribe"
+            },
+            "beam_size": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "best_of": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "word_timestamps": {
+              "const": true
+            },
+            "condition_on_previous_text": {
+              "type": "boolean"
+            },
+            "temperature": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "fallbacks": {
+          "type": "array",
+          "description": "Every device fallback that happened (e.g. MPS -> CPU), with the reason.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "stage",
+              "from_device",
+              "to_device",
+              "reason"
+            ],
+            "properties": {
+              "stage": {
+                "enum": [
+                  "device_selection",
+                  "model_load",
+                  "transcription"
+                ]
+              },
+              "from_device": {
+                "enum": [
+                  "mps",
+                  "cpu"
+                ]
+              },
+              "to_device": {
+                "enum": [
+                  "mps",
+                  "cpu"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "runtime_workarounds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timing": {
+          "type": "object",
+          "properties": {
+            "model_cache_hit": {
+              "type": "boolean"
+            },
+            "load_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "transcribe_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rtf": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "raw_text": {
+          "type": "string",
+          "description": "Whisper's full text exactly as returned, unmodified (including leading spaces)."
+        }
+      }
+    },
+    "segments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/segment"
+      }
+    },
+    "guardrails": {
+      "type": "object",
+      "description": "Provenance and summary of the last guardrail analysis (provisional).",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "lexicon_version",
+        "config",
+        "summary"
+      ],
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "lexicon_version": {
+          "type": "string"
+        },
+        "config": {
+          "type": "object"
+        },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "by_type": {
+              "type": "object"
+            },
+            "by_severity": {
+              "type": "object"
+            },
+            "requires_confirmation": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "open_critical": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "review_log": {
+      "type": "array",
+      "description": "Append-only audit trail of review actions.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event",
+          "at",
+          "by"
+        ],
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "segment_id": {
+            "type": "string"
+          },
+          "warning_id": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approved_by",
+        "approved_at",
+        "attestation",
+        "authentication"
+      ],
+      "properties": {
+        "approved_by": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approved_at": {
+          "type": "string"
+        },
+        "attestation": {
+          "type": "string"
+        },
+        "authentication": {
+          "type": "string"
+        },
+        "checks": {
+          "type": "object"
+        }
+      }
+    },
+    "segmentation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Present when segments are sentence-like review units instead of Whisper segments. Keeps the original Whisper segments as evidence.",
+      "required": [
+        "mode",
+        "algorithm_version",
+        "language",
+        "parameters",
+        "whisper_segments"
+      ],
+      "properties": {
+        "mode": {
+          "const": "sentence"
+        },
+        "algorithm_version": {
+          "type": "string"
+        },
+        "language": {
+          "enum": [
+            "ar",
+            "he",
+            "en"
+          ]
+        },
+        "parameters": {
+          "type": "object"
+        },
+        "whisper_segments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "start",
+              "end",
+              "text",
+              "word_count"
+            ],
+            "properties": {
+              "start": {
+                "type": "number"
+              },
+              "end": {
+                "type": "number"
+              },
+              "text": {
+                "type": "string"
+              },
+              "word_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "unusable_words": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "text",
+                    "start",
+                    "end",
+                    "probability"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "start": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "end": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "probability": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "start",
+        "end",
+        "text",
+        "lang",
+        "corrected",
+        "original_text",
+        "confidence",
+        "words",
+        "warnings"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^seg_[0-9]{4}$",
+          "description": "Stable ID assigned once at transcription time; never renumbered. Use it for source references."
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string",
+          "description": "Current text: original_text, or the clinician's edit when corrected=true."
+        },
+        "lang": {
+          "enum": [
+            "ar",
+            "he",
+            "en"
+          ]
+        },
+        "lang_source": {
+          "enum": [
+            "explicit",
+            "recording_detection",
+            "clinician"
+          ],
+          "description": "Where lang comes from. Never a per-segment detection by the ASR."
+        },
+        "corrected": {
+          "type": "boolean"
+        },
+        "original_text": {
+          "type": "string",
+          "description": "ASR segment text (surrounding whitespace trimmed). Never modified."
+        },
+        "correction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "edited_by",
+            "edited_at"
+          ],
+          "properties": {
+            "edited_by": {
+              "type": "string",
+              "minLength": 1
+            },
+            "edited_at": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "method": {
+              "enum": [
+                "manual",
+                "accepted_suggestion"
+              ]
+            }
+          }
+        },
+        "confidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "avg_logprob",
+            "no_speech_prob",
+            "compression_ratio",
+            "temperature"
+          ],
+          "properties": {
+            "avg_logprob": {
+              "type": "number"
+            },
+            "no_speech_prob": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "compression_ratio": {
+              "type": "number",
+              "minimum": 0
+            },
+            "temperature": {
+              "type": "number",
+              "minimum": 0
+            },
+            "mean_word_probability": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Arithmetic mean of Whisper's word probabilities in this segment; null when any word has none. A decoder score for original_text, NOT a calibrated probability of correctness, and never updated by an edit."
+            },
+            "min_word_probability": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Lowest word probability in this segment; null when any word has none."
+            }
+          }
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text",
+              "start",
+              "end",
+              "probability"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "start": {
+                "type": "number",
+                "minimum": 0
+              },
+              "end": {
+                "type": "number",
+                "minimum": 0
+              },
+              "probability": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "description": "Technical flags from the ASR stage now; medical flags are added later by guardrails.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "severity",
+              "source",
+              "message"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "word_timestamp_outside_segment",
+                  "temperature_fallback",
+                  "whisper_quality_threshold_exceeded",
+                  "low_confidence",
+                  "medical_term_near_miss",
+                  "critical_value",
+                  "negation",
+                  "possible_hallucination",
+                  "medical_term",
+                  "allergy"
+                ]
+              },
+              "severity": {
+                "enum": [
+                  "info",
+                  "warning",
+                  "critical"
+                ]
+              },
+              "source": {
+                "enum": [
+                  "asr_engine",
+                  "guardrails",
+                  "clinician"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "word_indices": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "details": {
+                "type": "object"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^gw_[0-9a-f]{12}$",
+                "description": "Stable, deterministic guardrail warning id (same input + rules -> same id)."
+              },
+              "start": {
+                "type": "number",
+                "minimum": 0
+              },
+              "end": {
+                "type": "number",
+                "minimum": 0
+              },
+              "text": {
+                "type": "string",
+                "description": "Original transcript wording of the flagged span (never corrected)."
+              },
+              "suggestions": {
+                "type": "array",
+                "description": "Candidate terms for the reviewer. Never applied automatically.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "text",
+                    "term_id",
+                    "category",
+                    "score"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "term_id": {
+                      "type": "string"
+                    },
+                    "category": {
+                      "type": "string"
+                    },
+                    "score": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                }
+              },
+              "requires_confirmation": {
+                "type": "boolean"
+              },
+              "review_status": {
+                "enum": [
+                  "open",
+                  "confirmed",
+                  "corrected",
+                  "dismissed"
+                ],
+                "description": "Guardrails always write 'open'; only the review step changes it."
+              },
+              "resolution": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action",
+                  "by",
+                  "at"
+                ],
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "confirmed",
+                      "accepted_suggestion",
+                      "rejected_suggestion",
+                      "corrected_manually",
+                      "dismissed"
+                    ]
+                  },
+                  "by": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "at": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "suggestion": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "replaced_text": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "if": {
+              "properties": {
+                "source": {
+                  "const": "guardrails"
+                }
+              },
+              "required": [
+                "source"
+              ]
+            },
+            "then": {
+              "required": [
+                "id",
+                "start",
+                "end",
+                "text",
+                "requires_confirmation",
+                "review_status"
+              ]
+            }
+          }
+        },
+        "review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "unreviewed",
+                "reviewed"
+              ]
+            },
+            "reviewed_by": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reviewed_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where this review unit comes from in segmentation.whisper_segments. Written once, before review; never changed.",
+          "required": [
+            "whisper",
+            "starts_after",
+            "ends_with",
+            "joined_because",
+            "timing"
+          ],
+          "properties": {
+            "whisper": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "segment"
+                ],
+                "properties": {
+                  "segment": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "first_word": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "last_word": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            "starts_after": {
+              "$ref": "#/$defs/boundary"
+            },
+            "ends_with": {
+              "$ref": "#/$defs/boundary"
+            },
+            "joined_because": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "incomplete_end",
+                  "number_and_unit",
+                  "dose_of_medication",
+                  "frequency_of_medication",
+                  "trailing_hedge",
+                  "dependent_start"
+                ]
+              }
+            },
+            "timing": {
+              "enum": [
+                "word_timestamps",
+                "segment_bounds"
+              ],
+              "description": "segment_bounds: Whisper gave no usable word times; start/end are the original segment's."
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "corrected": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "correction"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "correction"
+          ]
+        }
+      }
+    },
+    "boundary": {
+      "enum": [
+        "whisper_boundary",
+        "sentence_punctuation",
+        "pause",
+        "long_segment_new_statement"
+      ]
+    }
+  },
+  "x-changelog": [
+    "0.1.0 (Phase 1): initial provisional schema.",
+    "0.1.0 additive revision (Phase 2, guardrails): optional warning fields id, start, end, text, suggestions, requires_confirmation, review_status; warning types medical_term and allergy; optional top-level 'guardrails' block. Fields become required only for warnings with source='guardrails'. Every Phase-1 document remains valid. Compatibility note: a consumer validating with a copy of the Phase-1 schema would reject enriched transcripts (additionalProperties=false) -- consumers must use this revision. schema_version is not bumped while the schema is provisional; bump to 0.2.0 when the team agrees on it.",
+    "0.1.0 additive revision (Phase 3, review): optional segment.review, segment.correction.method, warning.resolution, top-level review_log and approval. Phase-1/2 documents remain valid. NEEDS TEAM AGREEMENT: the approval block and the documentation hand-off file are provisional; 'clinician_approved' is produced by a synthetic-data prototype WITHOUT clinician authentication."
+  ]
+}

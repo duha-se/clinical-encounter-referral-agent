@@ -1,0 +1,426 @@
+"""Review workflow (transcription/review_flow.py) with the REAL team Orchestrator and audit log.
+
+Whisper is replaced by a stored visit_002 result (tests.test_pipeline.fake_engine_factory)
+except in RealWhisperFlowTest, which runs Whisper Turbo on both synthetic visits (skipped
+when RAFIQ_SKIP_INTEGRATION=1 or the Turbo checkpoint is not cached; tests never download).
+"""
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "transcription"))
+sys.path.insert(0, str(ROOT))
+
+import asr_engine  # noqa: E402
+import handoff  # noqa: E402
+import jobs  # noqa: E402
+import review_flow as rf  # noqa: E402
+from asr_engine import ModelLoadError, clear_model_cache  # noqa: E402
+from core.audit_log import AuditLog  # noqa: E402
+from core.orchestrator import GuardrailContext, Orchestrator, OrchestratorConfig, State  # noqa: E402
+from core.validate_schemas import validate  # noqa: E402
+from team_contract import segment_number  # noqa: E402
+from team_guardrails import GUARDRAIL, transcript_review_guardrail  # noqa: E402
+from tests.fixtures import mock_note_drafter, mock_referral_service  # noqa: E402
+from tests.test_pipeline import fake_engine_factory  # noqa: E402
+
+ACTOR = "dr_test"
+
+
+def wait(flow: rf.ReviewFlow, ws: rf.ReviewWorkspace, timeout: float = 300.0) -> None:
+    deadline = time.monotonic() + timeout
+    while ws.phase == "processing":
+        if time.monotonic() > deadline:
+            raise AssertionError("transcription did not finish")
+        time.sleep(0.05)
+        flow.refresh(ws)
+
+
+def review_everything(flow: rf.ReviewFlow, ws: rf.ReviewWorkspace, actor: str = ACTOR) -> None:
+    """Simulates a clinician: every required item is decided explicitly, every segment ticked."""
+    for seg in ws.session.segments:
+        for w in rf.open_required(seg):
+            assert flow.keep_as_heard(ws, seg["id"], w["id"], actor) is None
+        fb = flow.save_and_next(ws, seg["id"], seg["text"], True, actor)
+        assert fb.code in ("saved", "all_reviewed"), fb
+
+
+class FlowTestCase(unittest.TestCase):
+    engine = staticmethod(fake_engine_factory())
+
+    def setUp(self):
+        clear_model_cache()
+        self.addCleanup(clear_model_cache)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.root = self.tmp / "audio"
+        self.root.mkdir()
+        env = mock.patch.dict(os.environ, {"RAFIQ_AUDIO_ROOT": str(self.root)})
+        env.start()
+        self.addCleanup(env.stop)
+        avail = mock.patch.object(rf, "model_available", return_value=True)
+        avail.start()
+        self.addCleanup(avail.stop)
+        self.audit = AuditLog(self.tmp / "audit.db")
+        self.tmod = importlib.import_module("transcription.transcribe")
+        self.orch = self.orchestrator()
+        self.jobs = jobs.JobRegistry()
+        self.flow = rf.ReviewFlow(self.audit, self.orch, root=self.root, jobs=self.jobs, engine_factory=self.engine)
+
+    def orchestrator(self, extra=()):
+        return Orchestrator(transcriber=self.tmod.transcribe, note_drafter=mock_note_drafter,
+                            referral_service=mock_referral_service, audit=self.audit,
+                            config=OrchestratorConfig(audio_root=self.root), extra_guardrails=extra)
+
+    def consented(self, kind: str = "demo") -> rf.ReviewWorkspace:
+        """A new workspace after the clinician confirmed the patient's consent for `kind`."""
+        ws = rf.ReviewWorkspace()
+        self.assertIsNone(self.flow.confirm_consent(ws, kind, ACTOR, "ar"))
+        return ws
+
+    def transcribed(self, demo: str = "visit_002") -> rf.ReviewWorkspace:
+        ws = self.consented()
+        self.assertIsNone(self.flow.start(ws, rf.DEMOS[demo], kind="demo", actor=ACTOR))
+        wait(self.flow, ws)
+        self.assertEqual(ws.phase, "review", ws.error)
+        return ws
+
+    def approved(self) -> tuple[rf.ReviewWorkspace, object]:
+        ws = self.transcribed()
+        review_everything(self.flow, ws)
+        fb, result = self.flow.approve_and_hand_off(ws, True, ACTOR, False)
+        self.assertEqual(fb.code, "handed_off", (fb, result and result.reasons))
+        return ws, result
+
+    def events(self, ws) -> list[str]:
+        return [e.event_type for e in self.audit.events(ws.encounter_id)]
+
+    def first_with_required(self, ws) -> dict:
+        return next(s for s in ws.session.segments if rf.open_required(s))
+
+
+class TranscriptionJobTests(FlowTestCase):
+    def test_background_job_opens_an_untouched_review(self):
+        ws = self.transcribed()
+        segs = ws.session.segments
+        self.assertEqual(len(segs), 20)
+        self.assertEqual(len(ws.session.transcript["segmentation"]["whisper_segments"]), 21)
+        self.assertTrue(all(s["text"] == s["original_text"] and not s["corrected"] for s in segs))
+        guard = [w for _, w in ws.session.guardrail_warnings()]
+        self.assertTrue(guard)
+        self.assertTrue(all(w.get("review_status", "open") == "open" for w in guard))  # nothing auto-resolved
+        self.assertEqual(self.events(ws), ["consent_recorded", "transcription_started", "transcription_completed"])
+        self.assertEqual(ws.encounter.root.parent, (self.root / "encounters").resolve())  # inside the orchestrator's audio root
+        self.assertIsNone(ws.temp_dir)
+
+    def test_duplicate_start_is_refused(self):
+        slow = rf.ReviewFlow(self.audit, self.orch, root=self.root, jobs=self.jobs,
+                             engine_factory=fake_engine_factory(delay=1.0))
+        ws = self.consented()
+        self.assertIsNone(slow.start(ws, rf.DEMOS["visit_002"], kind="demo", actor=ACTOR))
+        again = slow.start(ws, rf.DEMOS["visit_002"], kind="demo", actor=ACTOR)
+        self.assertEqual(again.code, "already_processing")
+        with self.assertRaises(jobs.DuplicateJob):
+            self.jobs.submit(ws.encounter_id, lambda p: None)
+        wait(slow, ws)
+        self.assertEqual(len(list((self.root / "encounters").glob("encounter_*"))), 1)
+
+    def test_progress_reports_real_stages(self):
+        slow = rf.ReviewFlow(self.audit, self.orch, root=self.root, jobs=self.jobs,
+                             engine_factory=fake_engine_factory(delay=0.5))
+        ws = self.consented()
+        slow.start(ws, rf.DEMOS["visit_002"], kind="demo", actor=ACTOR)
+        seen = set()
+        while ws.phase == "processing":
+            job = slow.job(ws)
+            if job:
+                done, total, stage = rf.stage_progress(job)
+                self.assertTrue(0 <= done <= total)
+                seen.add(stage)
+            time.sleep(0.02)
+            slow.refresh(ws)
+        self.assertIn("transcribe", seen)
+
+    def test_model_failure_is_reported_never_as_success(self):
+        def broken(config):
+            raise ModelLoadError("checkpoint missing")
+        flow = rf.ReviewFlow(self.audit, self.orch, root=self.root, jobs=self.jobs, engine_factory=broken)
+        ws = self.consented()
+        flow.start(ws, rf.DEMOS["visit_002"], kind="demo", actor=ACTOR)
+        wait(flow, ws)
+        self.assertEqual(ws.phase, "failed")
+        self.assertEqual(ws.error, ("transcribe", "ModelLoadError"))
+        self.assertIsNone(ws.session)
+        self.assertEqual(self.events(ws)[-1], "transcription_failed")
+
+    def test_missing_model_is_refused_before_any_work(self):
+        with mock.patch.object(rf, "model_available", return_value=False):
+            fb = self.flow.start(rf.ReviewWorkspace(), rf.DEMOS["visit_002"], kind="demo", actor=ACTOR)
+        self.assertEqual(fb.code, "model_missing")
+        self.assertFalse((self.root / "encounters").exists())
+
+    def test_uploaded_bytes_are_staged_privately_and_checked_by_content(self):
+        ws = self.consented("upload")
+        path = self.flow.stage_bytes(ws, b"not audio at all")
+        self.assertEqual(path.name, "incoming")
+        self.flow.start(ws, path, kind="upload", actor=ACTOR, display_name="../../evil.wav")
+        wait(self.flow, ws)
+        self.assertEqual(ws.phase, "failed")
+        self.assertEqual(ws.error[1], "unreadable")
+        self.assertIsNone(ws.temp_dir)
+        self.assertEqual([p.name for p in self.root.rglob("evil*")], [])
+
+    def test_settings_are_whitelisted(self):
+        ws = rf.ReviewWorkspace()
+        self.flow.update_settings(ws, language="fr", model="tiny", device="cuda")
+        self.assertEqual((ws.settings.language, ws.settings.model, ws.settings.device), ("auto", "turbo", "auto"))
+        self.flow.update_settings(ws, language="he", model="large-v3", device="cpu")
+        self.assertEqual((ws.settings.language, ws.settings.model, ws.settings.device), ("he", "large-v3", "cpu"))
+
+
+class ReviewDecisionTests(FlowTestCase):
+    def test_save_needs_resolved_items_and_explicit_verification(self):
+        ws = self.transcribed()
+        seg = self.first_with_required(ws)
+        self.assertEqual(self.flow.save_and_next(ws, seg["id"], seg["text"], True, ACTOR).code, "resolve_warnings")
+        for w in rf.open_required(seg):
+            self.flow.keep_as_heard(ws, seg["id"], w["id"], ACTOR)
+        self.assertEqual(self.flow.save_and_next(ws, seg["id"], seg["text"], False, ACTOR).code, "tick_verified")
+        self.assertEqual(self.flow.save_and_next(ws, seg["id"], seg["text"], True, ACTOR).code, "saved")
+        self.assertEqual(seg["review"]["status"], "reviewed")
+        self.assertEqual(seg["review"]["reviewed_by"], ACTOR)
+
+    def test_edit_keeps_original_reopens_decisions_and_audits_no_text(self):
+        ws = self.transcribed()
+        seg = self.first_with_required(ws)
+        original = seg["original_text"]
+        for w in rf.open_required(seg):
+            self.flow.keep_as_heard(ws, seg["id"], w["id"], ACTOR)
+        self.flow.save_and_next(ws, seg["id"], seg["text"], True, ACTOR)
+        new_text = seg["text"] + " مصحح"
+        fb = self.flow.save_and_next(ws, seg["id"], new_text, True, ACTOR)
+        self.assertEqual(fb.code, "resolve_warnings")  # the edit re-opened the confirmations
+        self.assertEqual(seg["text"], new_text)
+        self.assertEqual(seg["original_text"], original)
+        self.assertTrue(seg["corrected"])
+        self.assertEqual(seg["review"]["status"], "unreviewed")
+        details = json.dumps([e.details for e in self.audit.events(ws.encounter_id)], ensure_ascii=False)
+        self.assertNotIn(new_text, details)
+        self.assertNotIn(original, details)
+        actors = {e.actor for e in self.audit.events(ws.encounter_id) if e.stage == "review"}
+        self.assertEqual(actors, {ACTOR})
+
+    def test_suggestion_is_applied_only_on_request_and_not_over_a_draft(self):
+        ws = self.transcribed()
+        seg, w = next((s, w) for s in ws.session.segments for w in rf.open_required(s) if w.get("suggestions"))
+        before = seg["text"]
+        self.assertEqual(self.flow.apply_suggestion(ws, seg["id"], w["id"], ACTOR, draft_pending=True).code,
+                         "save_edit_first")
+        self.assertEqual(seg["text"], before)
+        self.assertIsNone(self.flow.apply_suggestion(ws, seg["id"], w["id"], ACTOR, draft_pending=False))
+        self.assertNotEqual(seg["text"], before)
+        self.assertEqual(seg["original_text"], before)
+        self.assertEqual(w["resolution"]["action"], "accepted_suggestion")
+        self.assertIn("transcript_suggestion_accepted", self.events(ws))
+
+    def test_dismiss_needs_a_written_reason(self):
+        ws = self.transcribed()
+        seg = self.first_with_required(ws)
+        w = rf.open_required(seg)[0]
+        self.assertEqual(self.flow.dismiss(ws, seg["id"], w["id"], " ", ACTOR).code, "reason_required")
+        self.assertIsNone(self.flow.dismiss(ws, seg["id"], w["id"], "not said in audio", ACTOR))
+        self.assertEqual(w["review_status"], "dismissed")
+        last = self.audit.events(ws.encounter_id)[-1]
+        self.assertNotIn("not said", json.dumps(last.details))
+
+    def test_a_decision_without_its_audit_record_is_rolled_back(self):
+        ws = self.transcribed()
+        seg = self.first_with_required(ws)
+        w = rf.open_required(seg)[0]
+        with mock.patch.object(self.audit, "record", side_effect=RuntimeError("disk full")):
+            fb = self.flow.keep_as_heard(ws, seg["id"], w["id"], ACTOR)
+        self.assertEqual(fb.code, "audit_failed")
+        current = ws.session.warning(seg["id"], w["id"])  # the session was restored from its snapshot
+        self.assertEqual(current.get("review_status", "open"), "open")
+        self.assertNotIn("resolution", current)
+
+    def test_invalid_reviewer_label_is_refused(self):
+        ws = self.transcribed()
+        seg = self.first_with_required(ws)
+        w = rf.open_required(seg)[0]
+        self.assertEqual(self.flow.keep_as_heard(ws, seg["id"], w["id"], "x").code, "reviewer_invalid")
+
+    def test_highlighting_follows_warning_word_positions(self):
+        ws = self.transcribed()
+        seg, w = next((s, w) for s in ws.session.segments for w in s["warnings"] if w["type"] == "allergy")
+        tokens = rf.marked_tokens(seg)
+        self.assertEqual([t for t, _ in tokens], seg["text"].split())
+        self.assertIn(tokens[w["word_indices"][0]][1], ("allergy", "check"))
+        self.flow.save_and_next(ws, seg["id"], seg["text"] + " نص", True, ACTOR)
+        self.assertTrue(all(k is None for _, k in rf.marked_tokens(seg)))  # edited: no marks on wrong words
+
+    def test_discard_keeps_a_draft_and_deletes_nothing(self):
+        ws = self.transcribed()
+        seg = self.first_with_required(ws)
+        self.flow.keep_as_heard(ws, seg["id"], rf.open_required(seg)[0]["id"], ACTOR)
+        enc = ws.encounter
+        new = self.flow.discard(ws)
+        self.assertEqual(new.phase, "new")
+        self.assertTrue(enc.transcript_with_warnings.is_file())
+        self.assertEqual(len(list(enc.reviews.glob("*_review_in_review_*.json"))), 1)
+
+
+class ApprovalAndHandoffTests(FlowTestCase):
+    def test_approval_is_blocked_until_every_rule_is_met(self):
+        ws = self.transcribed()
+        fb, result = self.flow.approve_and_hand_off(ws, True, ACTOR, False)
+        self.assertEqual(fb.code, "approval_blocked")
+        self.assertIsNone(result)
+        codes = [c for c, _ in self.flow.blockers(ws, ACTOR, True)]
+        self.assertEqual(codes, ["unreviewed", "open_required", "save_edit_first"])
+        self.assertNotIn("transcript_created", self.events(ws))
+        review_everything(self.flow, ws)
+        self.assertEqual(self.flow.approve_and_hand_off(ws, False, ACTOR, False)[0].code, "attest_required")
+        self.assertEqual(self.flow.approve_and_hand_off(ws, True, ACTOR, True)[0].code, "approval_blocked")
+        self.assertFalse(ws.session.is_approved)
+
+    def test_approved_transcript_becomes_the_encounter_transcript(self):
+        ws, result = self.approved()
+        enc = result.encounter
+        self.assertIs(enc.state, State.TRANSCRIBED)
+        self.assertEqual(enc.encounter_id, ws.encounter_id)
+        self.assertEqual(validate("transcript", enc.transcript), [])
+        approved = {segment_number(s["id"]): s["text"] for s in ws.session.segments}
+        self.assertEqual({s["id"]: s["text"] for s in enc.transcript["segments"]}, approved)
+        events = self.events(ws)
+        self.assertLess(events.index("transcript_review_approved"), events.index("transcript_created"))
+        self.assertTrue(self.audit.verify_chain().ok)
+        details = json.dumps([e.details for e in self.audit.events(ws.encounter_id)], ensure_ascii=False)
+        for text in approved.values():
+            self.assertNotIn(text, details)
+
+    def test_orchestrator_refuses_an_unreviewed_transcript(self):
+        ws = self.transcribed()
+        result = self.orch.start(ws.encounter_id, handoff.audio_ref(ws.encounter, self.root))
+        self.assertFalse(result.ok)
+        self.assertEqual(result.reasons, ("module_failed:transcriber",))
+        self.assertEqual(self.audit.events(ws.encounter_id)[-1].details["error"], "TranscriptNotApproved")
+
+    def test_any_audio_in_the_root_without_a_review_is_refused(self):
+        shutil.copy(rf.DEMOS["visit_002"], self.root / "visit.wav")
+        result = self.orch.start("enc_raw", "visit.wav")
+        self.assertEqual(result.reasons, ("module_failed:transcriber",))
+
+    def test_tampered_approval_or_audio_is_refused(self):
+        ws, _ = self.approved()
+        ref = handoff.audio_ref(ws.encounter, self.root)
+        self.assertTrue(self.orch.start(ws.encounter_id, ref).ok)  # unchanged: accepted again
+        approved_path, handoff_path = handoff.latest_approved(ws.encounter)
+        doc = json.loads(approved_path.read_text(encoding="utf-8"))
+        doc["segments"][0]["text"] = doc["segments"][0]["original_text"] = "نص آخر"
+        approved_path.chmod(0o600)
+        approved_path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(self.orch.start(ws.encounter_id, ref).reasons, ("module_failed:transcriber",))
+        doc["segments"][0]["review"] = {"status": "unreviewed", "reviewed_by": None, "reviewed_at": None}
+        approved_path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        h = json.loads(handoff_path.read_text(encoding="utf-8"))
+        h["source_transcript"]["sha256"] = handoff._sha256(approved_path)  # checksum "fixed" by the attacker
+        handoff_path.chmod(0o600)
+        handoff_path.write_text(json.dumps(h), encoding="utf-8")
+        with self.assertRaises(handoff.TranscriptNotApproved):  # the approval gate itself still refuses
+            handoff.load_approved(ws.encounter_id, ws.encounter.processed_audio)
+
+    def test_changed_audio_is_refused(self):
+        ws, _ = self.approved()
+        with open(ws.encounter.processed_audio, "ab") as f:
+            f.write(b"\0\0")
+        result = self.orch.start(ws.encounter_id, handoff.audio_ref(ws.encounter, self.root))
+        self.assertEqual(result.reasons, ("module_failed:transcriber",))
+
+    def test_full_team_flow_after_handoff(self):
+        ws, result = self.approved()
+        enc = result.encounter
+        self.assertTrue(self.orch.draft_note(enc).ok)
+        decision = self.orch.decide_note(enc, "approved", ACTOR)
+        self.assertTrue(decision.ok, decision.reasons)
+        self.assertTrue(self.orch.refer(enc).ok)
+        self.assertIs(enc.state, State.REFERRAL_READY)
+
+    def test_failed_handoff_is_shown_and_can_be_retried(self):
+        ws = self.transcribed()
+        review_everything(self.flow, ws)
+        failing = mock.Mock()
+        failing.start.return_value = mock.Mock(ok=False, reasons=("module_failed:transcriber",))
+        self.flow.orchestrator = failing
+        fb, _ = self.flow.approve_and_hand_off(ws, True, ACTOR, False)
+        self.assertEqual(fb.code, "handoff_failed")
+        self.assertEqual(ws.phase, "review")
+        self.assertTrue(ws.session.is_approved)
+        self.flow.orchestrator = self.orch
+        fb, result = self.flow.hand_off(ws)
+        self.assertTrue(result.ok)
+        self.assertEqual(ws.phase, "handed_off")
+
+
+class ProposedGuardrailTests(FlowTestCase):
+    def ctx(self, enc_id, transcript, checkpoint="before_approval"):
+        return GuardrailContext(checkpoint, enc_id, transcript, None, None, 0.6)
+
+    def test_guardrail_accepts_the_approved_review_and_doctor_corrections(self):
+        self.orch = self.orchestrator(extra=(transcript_review_guardrail,))
+        self.flow.orchestrator = self.orch
+        ws, result = self.approved()
+        enc = result.encounter
+        self.assertEqual(transcript_review_guardrail(self.ctx(enc.encounter_id, enc.transcript)), [])
+        seg = enc.transcript["segments"][2]
+        self.assertTrue(self.orch.correct_segment(enc, seg["id"], seg["text"] + " ok", ACTOR).ok)
+
+    def test_guardrail_blocks_unreviewed_or_altered_transcripts(self):
+        ws, result = self.approved()
+        doc = json.loads(json.dumps(result.encounter.transcript))
+        doc["segments"][1]["text"] = "changed without a correction"
+        found = transcript_review_guardrail(self.ctx(ws.encounter_id, doc))
+        self.assertEqual([v.guardrail for v in found], [GUARDRAIL])
+        self.assertNotIn("changed", found[0].reason)
+        self.assertEqual([v.guardrail for v in transcript_review_guardrail(self.ctx("enc_other", doc))], [GUARDRAIL])
+
+
+@unittest.skipIf(os.environ.get("RAFIQ_SKIP_INTEGRATION") == "1", "integration disabled")
+@unittest.skipUnless(asr_engine.checkpoint_path("turbo", asr_engine.DEFAULT_DOWNLOAD_ROOT).is_file(),
+                     "Whisper Turbo checkpoint not cached (tests never download)")
+class RealWhisperFlowTest(FlowTestCase):
+    engine = None  # the real WhisperEngine
+
+    def test_both_synthetic_visits_end_to_end(self):
+        for demo, expected_min in (("visit_001", 20), ("visit_002", 15)):
+            with self.subTest(demo):
+                ws = self.transcribed(demo)
+                info = rf.summary(ws.session)
+                self.assertGreaterEqual(info["total"], expected_min)
+                self.assertGreater(info["open_required"], 0)  # medical items were found and wait for a decision
+                review_everything(self.flow, ws)
+                t0 = time.perf_counter()
+                fb, result = self.flow.approve_and_hand_off(ws, True, ACTOR, False)
+                handoff_s = time.perf_counter() - t0
+                self.assertTrue(result.ok, result.reasons)
+                self.assertEqual(validate("transcript", result.encounter.transcript), [])
+                self.assertLess(handoff_s, 5.0)  # far below the orchestrator's 30 s module timeout
+                meta = ws.encounter.read_metadata()
+                print(f"\n[real whisper flow] {demo}: segments={info['total']} required={info['open_required']} "
+                      f"asr={meta['asr']['transcribe_seconds']}s device={meta['asr']['device']} "
+                      f"handoff={handoff_s:.2f}s", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
