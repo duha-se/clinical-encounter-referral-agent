@@ -49,6 +49,8 @@ The screen is `ui/review_screen.py`; its strings are under `review` in `i18n/*.j
    transcription fails there; every fallback is recorded in the transcript (`asr.fallbacks`). Other machines use the CPU
    (slower). Precision is always FP32. On MPS, Whisper's word-timestamp step is patched to run its last step on the CPU
    (`benchmark_models.enable_mps_word_timestamps`), which is why `openai-whisper` is pinned.
+5. **Speaker identification (optional).** SpeechBrain ECAPA, in a separate environment:
+   [`SPEAKER_IDENTIFICATION_SETUP.md`](SPEAKER_IDENTIFICATION_SETUP.md). Without it the clinician chooses each speaker.
 
 ## Run
 

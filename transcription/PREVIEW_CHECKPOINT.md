@@ -135,3 +135,13 @@ environment; overlap detection (pyannote 3.1 needs the user's approval: gated); 
 - `test_layout::test_missing_modules_fall_back_with_demo`: the test assumes the transcription module is missing. Fix for
   Duha's file proposed, NOT applied: `.preview_runtime/patches_for_duha/test_layout_missing_modules.patch`.
 - Evidence (untracked): `results/diarization/diarization_eval_sentence_1797628069.json`, `overlap_hint_fit.json`.
+
+## 6. Update: moved to feature/transcription-integration (2026-12-18, user approved, local only, not pushed)
+
+- `feature/transcription-integration` was fast-forwarded to `prepare/feature-speakers` (includes `destination/main`
+  330716a, still the latest main). Backup of the old tip: `backup/feature-before-speakers-3a9b7e0`.
+- Section 5's `test_layout` patch is now applied (missing modules are simulated; both tests still check the same rule).
+  This and `ui/layout.py` are Duha's files: tell Duha when the branch is pushed.
+- Team setup guide: `transcription/SPEAKER_IDENTIFICATION_SETUP.md`.
+- The app now runs from `rafiq-integration` with the environment and model of `rafiq-preview/.venv-diarization`
+  (`RAFIQ_SPEAKER_MODEL_DIR`). Do not delete the preview worktree.
