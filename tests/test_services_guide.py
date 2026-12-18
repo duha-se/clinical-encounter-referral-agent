@@ -434,7 +434,7 @@ class ForeignKeyTests(CatalogSchemaTestCase):
 
 
 # --------------------------------------------------------------------------
-# Seed data: the ten pilot services
+# Seed data: the ten pilot services + knee MRI and knee X-ray (P2 demo plan)
 # --------------------------------------------------------------------------
 # The approved list: service_id -> MoH tariff code (checked against both MoH files).
 APPROVED_MOH_CODES = {
@@ -448,8 +448,10 @@ APPROVED_MOH_CODES = {
     "svc_mammography_bilat": "77056",
     "svc_us_abdomen": "76700",
     "svc_ecg": "93000",
+    "svc_mri_knee": "73721",    # general lower-extremity joints MRI (no knee-specific code exists)
+    "svc_xray_knee": "73560",
 }
-EXPECTED_KEYWORD_COUNT = 77
+EXPECTED_KEYWORD_COUNT = 77 + 10 + 10
 COMMITTED_DB = Path(seed_services.__file__).resolve().parent / "services.db"
 
 CATALOG_QUERIES = (
@@ -479,8 +481,8 @@ class SeedDataTests(unittest.TestCase):
         return self.conn.execute(sql, params).fetchall()
 
     def test_counts(self):
-        self.assertEqual(self.rows("SELECT COUNT(*) FROM services")[0][0], 10)
-        self.assertEqual(self.rows("SELECT COUNT(*) FROM service_codes")[0][0], 10)
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM services")[0][0], len(APPROVED_MOH_CODES))
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM service_codes")[0][0], len(APPROVED_MOH_CODES))
         self.assertEqual(self.rows("SELECT COUNT(*) FROM service_keywords")[0][0], EXPECTED_KEYWORD_COUNT)
 
     def test_service_to_moh_code_mapping_is_exactly_the_approved_list(self):
@@ -662,7 +664,7 @@ class ManualSearchTests(SearchTestCase):
         self.assertNotFound("ec")    # too short
 
     def test_not_found(self):
-        for query in ("MRI knee", "MRI ברך", "MRI ركبة", "blood test", "בדיקת דם", "فحص دم",
+        for query in ("MRI shoulder", "MRI כתף", "MRI كتف", "blood test", "בדיקת דם", "فحص دم",
                       "CTA", "chest X-ray", "", "   ", "!!!"):
             with self.subTest(query):
                 self.assertNotFound(query)
@@ -763,7 +765,7 @@ class ConflictRuleTests(SearchTestCase):
 
 class SearchResultIntegrityTests(SearchTestCase):
     QUERIES = ("رنين دماغ", "MRI מוח", "ECG and echo", "mammo", "CT ראש", "sleep EEG", "colonoscopy",
-               "US בטן", "carotid duplex", "brain MRI with contrast", "MRI knee")
+               "US בטן", "carotid duplex", "brain MRI with contrast", "MRI shoulder", "MRI knee")
 
     def db_codes(self) -> set[tuple]:
         uri = COMMITTED_DB.as_uri() + "?mode=ro"
@@ -809,7 +811,7 @@ class ReadOnlyCatalogTests(unittest.TestCase):
     def test_database_file_is_unchanged_by_loading_and_searching(self):
         before = (hashlib.sha256(COMMITTED_DB.read_bytes()).hexdigest(), COMMITTED_DB.stat().st_mtime_ns)
         catalog = Catalog.load(COMMITTED_DB)
-        for query in ("ECG", "רנין", "brain MRI with contrast", "MRI knee"):
+        for query in ("ECG", "רנין", "brain MRI with contrast", "MRI shoulder", "MRI knee"):
             search_services(query, catalog)
         after = (hashlib.sha256(COMMITTED_DB.read_bytes()).hexdigest(), COMMITTED_DB.stat().st_mtime_ns)
         self.assertEqual(before, after)
@@ -944,8 +946,14 @@ class PlanMatchingTests(SearchTestCase):
         self.assertEqual({m["service_id"]: m["statement_ids"] for m in result["matches"]},
                          {"svc_ecg": [10], "svc_echo_tte_adult": [10], "svc_mri_brain": [11]})
 
-    def test_the_demo_plan_finds_nothing_rather_than_guessing(self):
+    def test_the_team_demo_plan_finds_knee_mri_and_nothing_else(self):
+        # "referral to orthopedics" has no catalog service: it is not guessed.
         result = self.plan(approved_note([("doctor_statement", "MRI של הברך והפניה לאורתופד")]))
+        self.assertEqual([(m["service_id"], m["statement_ids"]) for m in result["matches"]], [("svc_mri_knee", [10])])
+        self.assertEqual((result["status"], result["excluded"]), ("found", []))
+
+    def test_a_service_outside_the_catalog_finds_nothing_rather_than_guessing(self):
+        result = self.plan(approved_note([("doctor_statement", "MRI של הכתף והפניה לאורתופד")]))
         self.assertEqual(result, {"status": "not_found", "matches": [], "excluded": [], "statements_checked": 1})
 
     def test_ai_suggestions_and_patient_statements_are_ignored(self):
@@ -1023,7 +1031,7 @@ class PartialCandidateTests(SearchTestCase):
         self.assertEqual([(c["authority"], c["code"]) for c in chosen["codes"]], [("MOH", "77056")])
 
     def test_selecting_an_unknown_service_is_refused(self):
-        for service_id in ("svc_mri_knee", "", "MRI-0042"):
+        for service_id in ("svc_mri_shoulder", "", "MRI-0042"):
             with self.subTest(service_id):
                 with self.assertRaises(LookupError):
                     select_service(service_id, self.catalog)
@@ -1210,14 +1218,14 @@ class ReferralSuggestionTests(ReferralAgentTestCase):
                          {10: ["svc_ecg"], 11: ["svc_colonoscopy_diag"], 12: ["svc_mammography_bilat"]})
 
     def test_one_found_and_one_not_found(self):
-        result = self.suggest(self.doctor_plan('אק"ג', "MRI של הברך"))
+        result = self.suggest(self.doctor_plan('אק"ג', "MRI של הכתף"))
         items = self.items(result)
         self.assertEqual((items[10]["status"], items[11]["status"]), ("found", "not_found"))
         self.assertEqual(items[11]["suggestions"], [])
         self.assertEqual(result["status"], "found")
 
     def test_needs_review_does_not_cancel_other_matches(self):
-        result = self.suggest(self.doctor_plan('אק"ג ואקו לב לילד', "לא נדרש CT", "MRI ברך"))
+        result = self.suggest(self.doctor_plan('אק"ג ואקו לב לילד', "לא נדרש CT", "MRI כתף"))
         items = self.items(result)
         self.assertEqual(result["status"], "needs_review")
         self.assertEqual(items[10]["status"], "needs_review")
@@ -1277,13 +1285,13 @@ class ReferralSelectionTests(ReferralAgentTestCase):
         self.assertNotIn("decided_by", json.dumps(chosen))  # no invented doctor identity
 
     def test_selection_restricted_to_the_statement_suggestions(self):
-        note = self.doctor_plan('אק"ג ואקו לב לילד', "קולונוסקופיה", "MRI ברך")
+        note = self.doctor_plan('אק"ג ואקו לב לילד', "קולונוסקופיה", "MRI כתף")
         refused = {
             "needs review": (10, "svc_echo_tte_adult"),
             "suggested for another statement": (10, "svc_colonoscopy_diag"),
             "never suggested": (11, "svc_ct"),
             "not_found statement": (12, "svc_mri_brain"),
-            "unknown service": (10, "svc_mri_knee"),
+            "unknown service": (10, "svc_mri_shoulder"),
             "unknown statement": (99, "svc_ecg"),
         }
         for label, (statement_id, service_id) in refused.items():
@@ -1380,7 +1388,7 @@ class ReferralManualSearchTests(ReferralAgentTestCase):
 
     def test_manual_selection_restricted_to_search_results(self):
         for query, service_id in (("ECG", "svc_ct"), ("brain MRI with contrast", "svc_mri_brain"),
-                                  ("MRI knee", "svc_mri_brain"), ("ECG", "svc_mri_knee"), ("ECG", "")):
+                                  ("MRI knee", "svc_mri_brain"), ("ECG", "svc_mri_shoulder"), ("ECG", "")):
             with self.subTest(query=query, service_id=service_id):
                 with self.assertRaises(SelectionError):
                     select_manual(query, service_id, self.catalog)
@@ -1392,7 +1400,7 @@ class ReferralManualSearchTests(ReferralAgentTestCase):
 
 
 class ReferralDatabaseSafetyTests(unittest.TestCase):
-    NOTE_TEXTS = ('אק"ג ואקו לב לילד', "קולונוסקופיה", "MRI ברך")
+    NOTE_TEXTS = ('אק"ג ואקו לב לילד', "קולונוסקופיה", "MRI כתף")
 
     def run_agent_flow(self, catalog=None) -> None:
         note = approved_note([("doctor_statement", t) for t in self.NOTE_TEXTS])
@@ -1551,7 +1559,7 @@ from services_guide.guardrails import check_before_confirmation, check_selection
 
 class GuardrailCheckTests(ReferralAgentTestCase):
     def setUp(self) -> None:
-        self.note = self.doctor_plan('אק"ג ואקו לב לילד', "MRI ברך", "קולונוסקופיה")
+        self.note = self.doctor_plan('אק"ג ואקו לב לילד', "MRI כתף", "קולונוסקופיה")
         self.suggestions = self.suggest(self.note)
         self.selection = self.select(self.note, 10, "svc_ecg")
 
@@ -1637,7 +1645,7 @@ class GuardrailCheckTests(ReferralAgentTestCase):
         manual = select_manual("ECG", "svc_ecg", self.catalog)
         linked = dict(manual, statement_id=10)
         self.assertIn("manual_selection_linked_to_statement", check_selection(linked, None))
-        unknown = dict(manual, service={"service_id": "svc_mri_knee", "name": manual["service"]["name"],
+        unknown = dict(manual, service={"service_id": "svc_mri_shoulder", "name": manual["service"]["name"],
                                         "category": "imaging"})
         self.assertIn("unknown_service", check_selection(unknown, None))
 
@@ -1734,7 +1742,7 @@ class SecurityRegressionTests(SecurityTestCase):
         self.assertIn("code_not_in_catalog", check_suggestions(self.note, tampered))
 
     def test_invalid_service_ids(self):
-        for service_id in ("svc_mri_knee", "", None, 42, "svc_echo_tte_adult_x"):
+        for service_id in ("svc_mri_shoulder", "", None, 42, "svc_echo_tte_adult_x"):
             with self.subTest(service_id=service_id):
                 forged = self.changed(self.selection, lambda s: s["service"].update(service_id=service_id))
                 self.assertTrue(check_selection(forged, self.note))
@@ -1968,6 +1976,86 @@ class NoExplicitServicesTests(ReferralAgentTestCase):
         invalid["sections"] = []
         with self.assertRaises(InvalidNoteError):
             self.suggest(invalid)
+
+
+
+# --------------------------------------------------------------------------
+# Knee MRI and knee X-ray (added so the P2 demo plan resolves)
+# --------------------------------------------------------------------------
+class KneeServicesTests(ReferralAgentTestCase):
+    def assertFound(self, query: str, service_id: str, code: str) -> None:
+        result = search_services(query, self.catalog)
+        self.assertEqual(result["status"], "found", query)
+        self.assertEqual([(m["service_id"], [(c["authority"], c["code"], c["verification_status"])
+                                             for c in m["codes"]]) for m in result["matches"]],
+                         [(service_id, [("MOH", code, "unverified")])], query)
+
+    def test_requested_keywords_find_the_right_service(self):
+        for query in ("رنين ركبة", "MRI של הברך", "knee MRI", "MRI of the knee", "رنين مغناطيسي للركبة"):
+            with self.subTest(query):
+                self.assertFound(query, "svc_mri_knee", "73721")
+        for query in ("صورة ركبة", "צילום ברך", "knee X-ray", "X-ray of the knee", "صورة أشعة للركبة"):
+            with self.subTest(query):
+                self.assertFound(query, "svc_xray_knee", "73560")
+
+    def test_the_names_are_the_official_moh_names(self):
+        # 73721 is not knee-specific: the display must not claim a knee-only code.
+        names = {s.service_id: dict(s.name) for s in self.catalog.services}
+        self.assertEqual(names["svc_mri_knee"]["en"], "Lower extremity joints MRI, without contrast material")
+        self.assertEqual(names["svc_mri_knee"]["he"], "MRI מפרקי הגף התחתון")
+        self.assertEqual(names["svc_xray_knee"]["en"], "Knee radiologic examination, up to two views, per side")
+        self.assertEqual(names["svc_xray_knee"]["he"], "צילום ברך, עד שני מבטים, לצד")
+
+    def test_variants_with_other_codes_go_to_review_without_codes(self):
+        cases = {
+            "knee MRI with contrast": ("svc_mri_knee", "contrast_requested"),
+            "MRI ברך עם חומר ניגוד": ("svc_mri_knee", "contrast_requested"),
+            "رنين ركبة مع صبغة": ("svc_mri_knee", "contrast_requested"),
+            "knee MRI, MRA": ("svc_mri_knee", "mri_variant"),
+            "knee X-ray, three views": ("svc_xray_knee", "xray_variant"),
+            "צילום ברך, מבט שלישי": ("svc_xray_knee", "xray_variant"),
+            "knee X-ray and arthrography": ("svc_xray_knee", "xray_variant"),
+            "صورة ركبة ورنين": ("svc_xray_knee", "other_modality"),
+        }
+        for query, (service_id, reason) in cases.items():
+            with self.subTest(query):
+                result = search_services(query, self.catalog)
+                self.assertEqual(result["status"], "needs_review")
+                self.assertIn((service_id, reason), [(e["service_id"], e["reason_code"]) for e in result["excluded"]])
+                self.assertNotIn(service_id, [m["service_id"] for m in result["matches"]])
+                for entry in result["excluded"]:
+                    self.assertNotIn("codes", entry)
+        self.assertFound("knee MRI without contrast", "svc_mri_knee", "73721")
+
+    def test_other_joints_are_still_not_found(self):
+        for query in ("MRI shoulder", "MRI כתף", "MRI كتف", "hip X-ray"):
+            with self.subTest(query):
+                self.assertEqual(search_services(query, self.catalog)["status"], "not_found")
+
+    def test_p2_draft_note_output_resolves(self):
+        try:
+            from documentation_agent.draft_note import draft_note
+            from tests.test_documentation_rules import make_transcript
+        except ImportError:
+            self.skipTest("documentation_agent (P2) is not on this branch")
+        orders = {"بطلب تصوير رنين مغناطيسي للركبة.": ("svc_mri_knee", "73721"),
+                  "رح أطلب صورة أشعة للركبة": ("svc_xray_knee", "73560")}
+        for order, (service_id, code) in orders.items():
+            for language in ("en", "he"):
+                with self.subTest(order=service_id, language=language), \
+                        mock.patch.dict("os.environ", {"RAFIQ_NOTE_LANGUAGE": language}):
+                    note = draft_note(make_transcript(("عندي وجع بالركبة من أسبوعين", "patient", "ar"),
+                                                      (order, "doctor", "ar")))
+                    note = dict(note, status="approved",
+                                approval={"decided_by": "dr_test", "decided_at": "2026-12-18T10:00:00Z"})
+                    result = self.suggest(note)
+                    self.assertEqual(result["status"], "found")
+                    [item] = result["items"]
+                    self.assertEqual([(s["service_id"], s["suggested_codes"][0]["code"]) for s in item["suggestions"]],
+                                     [(service_id, code)])
+                    self.assertEqual(check_suggestions(note, result), [])
+                    selection = self.select(note, item["statement_id"], service_id)
+                    self.assertEqual(check_before_confirmation(selection, note), [])
 
 
 if __name__ == "__main__":

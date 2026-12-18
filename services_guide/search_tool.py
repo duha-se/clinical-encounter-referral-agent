@@ -246,6 +246,27 @@ CONFLICT_RULES: dict[str, tuple[_Rule, ...]] = {
               "93000 is a resting ECG; Holter (93224) and stress tests are different services.",
               ("holter", "stress", "הולטר", "מאמץ", "هولتر", "جهد", "اجهاد")),
     ),
+    "svc_mri_knee": (
+        _rule("contrast_requested",
+              "73721 is lower-extremity joint MRI without contrast; MRI with contrast has no code here.",
+              ("contrast", "gadolinium", "חומר ניגוד", "ניגוד", "صبغة", "مادة تباين", "تباين"),
+              unless=_NO_CONTRAST),
+        _rule("mri_variant",
+              "MR angiography of the lower extremity is a different code (73725).",
+              ("mra", "angiography", "angio", "אנגיו", "אנגיוגרפיה", "انجيو", "تصوير الاوعية")),
+    ),
+    "svc_xray_knee": (
+        _rule("xray_variant",
+              "73560 is up to two views per side; a third or further view (73562) and knee "
+              "arthrography (73580) have other codes.",
+              ("third view", "three views", "additional view", "additional views", "arthrography",
+               "מבט שלישי", "שלושה מבטים", "מבט נוסף", "ארתרוגרפיה",
+               "منظر ثالث", "ثلاث مناظر", "منظر اضافي", "تصوير المفصل بالصبغة")),
+        _rule("other_modality",
+              "The text names another imaging modality; the doctor must confirm which exam is meant.",
+              ("mri", "תהודה", "رنين", "ct", "סי טי", "مقطعي", "طبقية",
+               "ultrasound", "אולטרסאונד", "سونار", "الترا ساوند")),
+    ),
 }
 
 # --------------------------------------------------------------------------

@@ -57,7 +57,7 @@ Three STRICT tables (`PRAGMA user_version = 1`):
 
 ### Content
 
-* **10 services:**
+* **12 services** (10 pilot services, plus 2 knee services so the P2 demo plan resolves):
   * EEG 95812;
   * sleep EEG 95822;
   * brain MRI without contrast 70551;
@@ -67,8 +67,11 @@ Three STRICT tables (`PRAGMA user_version = 1`):
   * diagnostic colonoscopy L5378;
   * bilateral mammography 77056;
   * abdominal US 76700;
-  * ECG with interpretation 93000.
-* **77 keywords** in Arabic, Hebrew and English.
+  * ECG with interpretation 93000;
+  * knee MRI 73721: the general MoH code for lower-extremity joints MRI without
+    contrast. The list has no knee-specific MRI code, and the official name is shown;
+  * knee X-ray 73560 (up to two views, per side).
+* **97 keywords** in Arabic, Hebrew and English.
 * **Every code is an MoH tariff code** (`authority: "MOH"`), checked to occur
   exactly once in both editions of the MoH price list (Hebrew and English,
   effective 01/12/2026).
@@ -94,7 +97,7 @@ python -m services_guide.seed_services
 
 ### Replacing the pilot catalog (real code list)
 
-The 10 services are a pilot. To replace them with the team's real code list:
+The 12 services are a pilot. To replace them with the team's real code list:
 
 1. Check every code against its official source, as was done for the pilot.
    Never mark a code `verified` without a source URL and a verification date.
@@ -319,6 +322,8 @@ query text.
 | EEG (95812) / sleep EEG (95822) | extended, monitoring, 24 hours, video, telemetry; regular EEG also on "sleep" (→ 95822) |
 | Abdominal US (76700) | aortic aneurysm / aorta |
 | ECG (93000) / mammography (77056) / neck duplex (93880) | Holter, stress / unilateral, biopsy / unilateral |
+| Knee MRI (73721) | contrast ("without contrast" is fine); MRA / angiography (73725) |
+| Knee X-ray (73560) | third or additional view (73562), arthrography (73580), another modality named (MRI, CT, US) |
 
 **These conflict and negation word lists are conservative, team-made safety
 rules, not clinically validated rules.** A false alarm only costs a doctor
@@ -401,7 +406,7 @@ The tests use synthetic data only. They cover:
    Arabic-speaking clinician.
 3. **The conflict and negation lists** are conservative and not clinically
    validated. Some safe requests go to review, e.g. "do not delay ECG".
-4. **The catalog is small:** 10 pilot services. Anything else is `not_found` by
+4. **The catalog is small:** 12 services. Anything else is `not_found` by
    design.
 5. **No Form 17, co-payment, coverage or booking data.** These are postponed
    until reliable sources are researched.

@@ -6,7 +6,8 @@ rebuild. The build must be reproducible: the same script always yields the
 same database content, so seed data carries fixed values (``recorded_on`` is
 a literal date written in the seed data, never the current date).
 
-Current scope (Phase 3): the schema plus the ten pilot services, their MoH
+Current scope: the schema plus twelve services (the ten pilot services and two knee
+services for the P2 demo plan), their MoH
 tariff codes and team-proposed search keywords (Arabic, Hebrew, English).
 
 Design rules enforced by the schema:
@@ -103,7 +104,7 @@ COMMIT;
 
 
 # --------------------------------------------------------------------------
-# Seed data: ten pilot services
+# Seed data: ten pilot services + knee MRI and knee X-ray (P2 demo plan)
 # --------------------------------------------------------------------------
 # Provenance of every value (keep these categories separate):
 #
@@ -283,6 +284,44 @@ SERVICES: tuple[dict, ...] = (
             "ar": ("تخطيط قلب", "ECG"),
             "he": ('אק"ג', "א.ק.ג", "ECG"),
             "en": ("ECG", "EKG", "electrocardiogram"),
+        },
+    },
+    # Added 2026-12-18 so the P2 demo plan (knee MRI / knee X-ray) resolves.
+    #
+    # 73721 | HE: "MRI מפרקי הגף התחתון, לנבדק ליום"
+    #       | EN: "Lower extremity joints MRI, without contrast material, per patient"
+    # The MoH list has no knee-specific MRI code: 73721 is the general code for MRI
+    # of the lower-extremity joints (the knee is one of them), without contrast only.
+    # Mapping "knee MRI" to it was approved by the user; the names stay the official
+    # ones, so the display never claims a knee-only code. With contrast has no code
+    # in the list; MRA is 73725 (both go to needs_review, see search_tool).
+    {
+        "service_id": "svc_mri_knee",
+        "category": "imaging",
+        "name_ar": "تصوير رنين مغناطيسي لمفاصل الطرف السفلي، دون مادة تباين",
+        "name_he": "MRI מפרקי הגף התחתון",
+        "name_en": "Lower extremity joints MRI, without contrast material",
+        "moh_code": "73721",
+        "keywords": {
+            "ar": ("رنين ركبة", "رنين مغناطيسي للركبة", "MRI ركبة", "صورة رنين للركبة"),
+            "he": ("MRI ברך", "MRI של הברך", "תהודה מגנטית ברך"),
+            "en": ("knee MRI", "MRI of the knee", "MRI knee"),
+        },
+    },
+    # 73560 | HE: "צילום ברך, עד שני מבטים, לצד"
+    #       | EN: "Knee radiologic examination, up to two views, per side"
+    # A third or further view is 73562 and knee arthrography is 73580 (needs_review).
+    {
+        "service_id": "svc_xray_knee",
+        "category": "imaging",
+        "name_ar": "تصوير شعاعي للركبة، حتى منظرين، لكل جهة",
+        "name_he": "צילום ברך, עד שני מבטים, לצד",
+        "name_en": "Knee radiologic examination, up to two views, per side",
+        "moh_code": "73560",
+        "keywords": {
+            "ar": ("صورة ركبة", "صورة أشعة للركبة", "أشعة ركبة", "صورة أشعة ركبة"),
+            "he": ("צילום ברך", "צילום רנטגן של הברך", "רנטגן ברך"),
+            "en": ("knee X-ray", "X-ray of the knee", "knee radiograph"),
         },
     },
 )

@@ -71,7 +71,7 @@
       ]
     },
     {
-      "query": "MRI knee",
+      "query": "MRI shoulder",
       "expect_status": "not_found",
       "select": "svc_mri_brain",
       "expect_selection": "refused"

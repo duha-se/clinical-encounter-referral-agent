@@ -277,7 +277,7 @@ authentication is out of this module's scope.
 
 ## F. Database and code status
 
-These are the ten approved pilot services, checked in `services.db`:
+These are the ten approved pilot services plus two knee services (added so the P2 demo plan resolves), checked in `services.db`:
 
 | service_id | Service (English name in catalog) | Category | Code | Authority | Status | Keywords |
 |---|---|---|---|---|---|---|
@@ -291,10 +291,14 @@ These are the ten approved pilot services, checked in `services.db`:
 | `svc_mammography_bilat` | Mammography, bilateral | imaging | 77056 | MOH | unverified | 6 |
 | `svc_us_abdomen` | Abdominal US | imaging | 76700 | MOH | unverified | 7 |
 | `svc_ecg` | ECG (Electrocardiogram), including interpretation and report | procedure | 93000 | MOH | unverified | 8 |
+| `svc_mri_knee` | Lower extremity joints MRI, without contrast material | imaging | 73721 | MOH | unverified | 10 |
+| `svc_xray_knee` | Knee radiologic examination, up to two views, per side | imaging | 73560 | MOH | unverified | 10 |
 
 **Codes and sources**
 
-* **All ten codes are MOH and `unverified`.** Each was found exactly once in
+* **All twelve codes are MOH and `unverified`.** 73721 is not knee-specific: it is the
+  general MoH code for lower-extremity joints MRI without contrast (the list has no
+  knee MRI code), and the catalog shows its official name. Each code was found exactly once in
   both official MoH price-list files (Hebrew and English editions, effective
   01/12/2026). `source_url` and `verified_on` stay `NULL` until the official
   URL and verification date are recorded. The schema forbids `verified`
@@ -305,7 +309,7 @@ These are the ten approved pilot services, checked in `services.db`:
 **Content that needs review**
 
 * **Hebrew and English names** are shortened from the official MoH names.
-* **Arabic names** are proposed translations; **all 77 keywords** are team
+* **Arabic names** are proposed translations; **all 97 keywords** are team
   proposals. Both need review by an Arabic-speaking clinician.
 
 **Clinical restrictions** (conservative and not clinically validated). The
@@ -366,7 +370,7 @@ Mutation checks confirmed that the J2–J4 hardening tests fail when each fix is
 
 ### Completed (Jana, on branch `Jana`)
 
-- [x] Catalog database (10 pilot services) and its builder
+- [x] Catalog database (10 pilot services + knee MRI and knee X-ray) and its builder
 - [x] Normalization and the search engine (plan matching and manual search)
 - [x] Referral Agent: suggestions, plan selection, manual search, manual selection
 - [x] Three guardrail check functions (trusted catalog; strict integer ids)
@@ -464,7 +468,7 @@ This contract is documented here, not implemented.
 * All codes are unverified MOH codes.
 * The Arabic names and keywords are unreviewed.
 * The conflict and negation lists are not clinically validated.
-* The catalog has 10 services only.
+* The catalog has 12 services only.
 * There is no Form 17, copay, coverage or booking data.
 * Outputs use `p3-independent-0.1` until v1.1 is published.
 * The guardrails check consistency, not authenticity (section E).
