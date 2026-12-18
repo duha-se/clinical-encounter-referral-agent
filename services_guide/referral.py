@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from core.orchestrator import ModuleRefusal
 from core.validate_schemas import validate
 from services_guide import referral_agent
 from services_guide.referral_agent import select_referral, suggest_referrals
@@ -52,16 +53,13 @@ BRING_REFERRAL_AR = "التحويلة"
 FORM17_ACTION_AR = "توجّه إلى السكرتيرة لإصدار טופס 17"
 
 
-class ReferralRefusal(Exception):
+class ReferralRefusal(ModuleRefusal):
     """The referral cannot be built, and the doctor should be told why.
 
-    ``reason`` is a static code ([a-z_] only). The message is the code itself:
-    no note text, query text or identifier ever appears in it.
+    A ``core.orchestrator.ModuleRefusal``: the orchestrator reports ``reason`` (a static
+    code) to the doctor instead of a generic module failure. The message is the code
+    itself: no note text, query text or identifier ever appears in it.
     """
-
-    def __init__(self, reason: str):
-        super().__init__(reason)
-        self.reason = reason
 
 
 class ServiceNotResolved(ReferralRefusal):

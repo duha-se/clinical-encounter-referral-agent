@@ -35,6 +35,12 @@
     "consent_required": "The patient's consent is required before recording or drafting.",
     "suggestions_unreviewed": "The doctor must accept or reject every suggestion before approving the note.",
     "unknown_statement": "The requested statement was not found.",
+    "service_not_found": "No service in the catalog matches the plan. Search for the service manually, or continue without a referral.",
+    "service_needs_review": "A service in the plan needs the doctor's review (it is negated or has a conflicting detail). Choose the service yourself.",
+    "service_multiple": "The plan names more than one service. Choose the one to refer to.",
+    "service_no_explicit_services": "The plan does not name any service. Search for the service manually, or continue without a referral.",
+    "form17_answer_required": "Answer whether Form 17 is needed before creating the referral.",
+    "unknown_service": "The chosen service is not in the catalog.",
     "unknown": "The step was blocked for an unknown reason."
   },
   "consent": {"label": "The patient agreed to audio recording and AI-assisted note drafting."},
