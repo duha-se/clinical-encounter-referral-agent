@@ -52,26 +52,14 @@ CSS = """
 """
 
 
-# Corrections to the team shell for this screen. ui/layout.page_css (team file) sets `direction: rtl` on the
-# whole app; Streamlit then puts the sidebar on the right but still collapses it the left-to-right way
-# (width 0 + translateX(-width)), so its widgets stayed on screen squeezed into a zero-width column over the page.
-# The same fix is proposed for page_css so that every page gets it (see INTEGRATION.md).
+# Page chrome and the sidebar are styled ONLY by the team shell (ui/layout.page_css), the same on every page.
+# This screen used to patch the RTL sidebar here, so the sidebar behaved differently on this page than on the
+# others (it collapsed into a narrow column over the audit log page); the cause is now fixed in page_css.
 SHELL_CSS = """
-[data-testid="stSidebar"][data-collapsed="true"] { visibility: hidden; overflow: hidden; }
-[data-testid="stSidebar"][data-collapsed="true"] * { visibility: hidden !important; }  /* labels set visible */
-[data-testid="stHeading"], [data-testid="stHeading"] :is(h1, h2, h3, h4, h5, h6),
-[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { text-align: start; }
 [data-testid="stCaptionContainer"] p { unicode-bidi: plaintext; }
-[data-testid="stMainBlockContainer"] { padding-top: 4.5rem; padding-bottom: 2rem;
-  padding-inline: clamp(1.5rem, 3vw, 3rem); }
 """
 SHELL_CSS_RTL = """
-[data-testid="stSidebar"] { overflow-x: clip; }
-[data-testid="stSidebar"][data-collapsed="true"] { transform: none; }
-:is([data-testid="stSidebarCollapseButton"], [data-testid="stExpandSidebarButton"]) [data-testid="stIconMaterial"]
-  { display: inline-block; transform: scaleX(-1); }
-[data-testid="stProgressBarTrack"] { transform: scaleX(-1); }  /* progress fills from the right */
-[data-testid="stToastContainer"] { right: auto; left: 0; direction: rtl; }  /* over the page, not the sidebar */
+.st-key-rv_root [data-testid="stProgressBarTrack"] { transform: scaleX(-1); }  /* progress fills from the right */
 """
 
 

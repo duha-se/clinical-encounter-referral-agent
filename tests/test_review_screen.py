@@ -91,9 +91,13 @@ class ReviewScreenTests(unittest.TestCase):
                 self.assertEqual([h.value for h in at.subheader], [tr.t("review.new_title")])
                 self.assertNotIn(tr.t("common.not_wired"), self.texts(at.info))
                 self.assertIn(f"direction: {direction}", self.texts(at.markdown))
-                # Sidebar/RTL corrections for this language are on the page (browser flow `sidebar` checks the effect).
+                # The direction is on the content, never on the sidebar container (browser flows `navigation` and
+                # `sidebar` check the effect); this screen adds no sidebar rules of its own.
                 css = self.texts(at.markdown)
-                self.assertIn('[data-testid="stSidebar"][data-collapsed="true"]', css)
+                self.assertIn('[data-testid="stSidebarContent"]', css)
+                # the global right-hand sidebar rules are on the page exactly once (this screen adds none)
+                self.assertEqual(css.count('[data-testid="stAppViewContainer"] { flex-direction: row-reverse; }'), 1)
+                self.assertEqual(css.count('[data-testid="stSidebar"][data-collapsed="true"] {'), 1)
                 self.assertEqual('[data-testid="stProgressBarTrack"] { transform: scaleX(-1); }' in css, direction == "rtl")
                 self.assertEqual(at.button(key="rv_start").label, tr.t("review.start"))
 
@@ -224,29 +228,63 @@ class ReviewScreenTests(unittest.TestCase):
 
 
 class ShellCssTests(unittest.TestCase):
-    """Sidebar collapse and RTL corrections (ui/review_screen.shell_css)."""
+    """Page chrome and sidebar CSS: one global rule set (ui/layout.page_css); this screen adds none."""
 
     def setUp(self):
-        from ui import review_screen
-        self.rs = review_screen
+        from ui import layout, review_screen
+        self.rs, self.layout = review_screen, layout
 
-    def test_collapsed_sidebar_is_hidden_in_every_direction(self):
+    def test_direction_is_never_set_on_streamlit_layout_containers(self):
+        # Regression: `direction: rtl` on .stApp / the sidebar container put the sidebar on the right while
+        # Streamlit still collapsed it to the left, leaving a narrow column of widgets over the page.
+        import re
+        for direction in ("ltr", "rtl"):
+            with self.subTest(direction):
+                css = self.layout.page_css(direction)
+                rules = re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+                text_dir = re.compile(r"(?<![-\w])direction:")  # `direction:`, not `flex-direction:`
+                directed = [sel for sel, body in rules if text_dir.search(body) and "direction: ltr; text-align: left" not in body]
+                self.assertTrue(directed)
+                for sel in directed:
+                    parts = [x.strip() for x in sel.split(",")]
+                    self.assertNotIn(".stApp", parts)
+                    self.assertNotIn('[data-testid="stSidebar"]', parts)
+                    self.assertNotIn('[data-testid="stAppViewContainer"]', parts)
+                self.assertIn('[data-testid="stSidebarContent"]', directed[0])
+                self.assertIn('[data-testid="stMain"]', directed[0])
+                self.assertIn("[data-testid=\"stHeading\"]", css)  # headings follow the language on every page
+
+    def test_sidebar_is_on_the_right_in_every_language(self):
+        rtl, ltr = self.layout.page_css("rtl"), self.layout.page_css("ltr")
+        sidebar = self.layout.SIDEBAR_CSS
+        for css in (rtl, ltr):  # the same layout rules for ar, he and en; only the text direction differs
+            self.assertIn(sidebar, css)
+        for rule in ('[data-testid="stAppViewContainer"] { flex-direction: row-reverse; }',
+                     # collapsed: Streamlit's translateX(-width) would move it over the page; hidden, not squeezed
+                     '[data-testid="stSidebar"][data-collapsed="true"] { transform: none !important; visibility: hidden; }',
+                     '[data-testid="stSidebar"][data-collapsed="true"] * { visibility: hidden !important; }',
+                     # fixed width; the left-hand resize handle is removed
+                     '[data-testid="stSidebar"] > :not([data-testid="stSidebarContent"]) { display: none; }',
+                     '@media (max-width: 768px)'):
+            self.assertIn(rule, sidebar)
+        self.assertIn("width: 300px !important", sidebar)
+        self.assertIn("position: fixed !important", sidebar.split("@media (max-width: 768px)")[1])  # drawer
+        import re
+        self.assertIsNone(re.search(r"(?<![-\w])direction:", sidebar))  # text direction never on layout containers
+
+    def test_screen_adds_no_sidebar_or_chrome_rules(self):
         for direction in ("ltr", "rtl"):
             with self.subTest(direction):
                 css = self.rs.shell_css(direction)
                 self.assertTrue(css.startswith("<style>") and css.endswith("</style>"))
-                self.assertIn('[data-testid="stSidebar"][data-collapsed="true"] { visibility: hidden; overflow: hidden; }', css)
-                # Streamlit widget labels set `visibility: visible` themselves; they must be hidden too.
-                self.assertIn('[data-testid="stSidebar"][data-collapsed="true"] * { visibility: hidden !important; }', css)
-                self.assertIn("text-align: start", css)
+                for forbidden in ("stSidebar", "stMainBlockContainer", "stToastContainer", "stHeading"):
+                    self.assertNotIn(forbidden, css)
 
     def test_rtl_only_corrections(self):
         rtl, ltr = self.rs.shell_css("rtl"), self.rs.shell_css("ltr")
-        for rule in ('[data-testid="stSidebar"][data-collapsed="true"] { transform: none; }',
-                     '[data-testid="stProgressBarTrack"] { transform: scaleX(-1); }',
-                     '[data-testid="stToastContainer"] { right: auto; left: 0; direction: rtl; }'):
-            self.assertIn(rule, rtl)
-            self.assertNotIn(rule, ltr)
+        rule = '.st-key-rv_root [data-testid="stProgressBarTrack"] { transform: scaleX(-1); }'
+        self.assertIn(rule, rtl)
+        self.assertNotIn(rule, ltr)
 
     def test_only_whitelisted_directions(self):
         for bad in ("", "RTL", "rtl;}body{display:none", None):

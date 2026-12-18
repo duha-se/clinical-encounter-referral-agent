@@ -564,22 +564,32 @@ const SIDEBAR = `(() => {
   return { dir, collapsed: sb.dataset.collapsed, sidebar: s, sbVisible, shown: shown.length, squeezed, main, overlap, focusable, titleGap, expX, vw };
 })()`;
 
+// The sidebar is on the RIGHT in every language (ui/layout.SIDEBAR_CSS); at <= 768px wide it opens as a drawer over
+// the page. Text inside follows the language (rtl for ar/he, ltr for en).
+const DRAWER_MAX = 768;
 async function sidebarCheck(page, label, expect) {
   await settle(page, 700);
   const s = await page.eval(SIDEBAR);
-  const side = s.dir === "rtl" ? "right" : "left";
+  const drawer = s.vw <= DRAWER_MAX;
   if (expect === "collapsed") {
-    record(s.collapsed === "true" && !s.sbVisible && s.shown === 0 && !s.focusable,
-      `${label}: collapsed sidebar is gone (nothing drawn, nothing focusable)`, `shown ${s.shown}, sidebar ${JSON.stringify(s.sidebar)}`);
+    record(s.collapsed === "true" && !s.sbVisible && s.shown === 0,
+      `${label}: collapsed sidebar is gone (nothing drawn over the page)`, `shown ${s.shown}, sidebar ${JSON.stringify(s.sidebar)}`);
+    record(!s.focusable, `${label}: collapsed sidebar inputs out of the keyboard order`, `focusable ${s.focusable}`);
     record(Math.abs(s.main.w - s.vw) <= 1 && s.main.x === 0, `${label}: page uses the full width when collapsed`, `main ${s.main.x}+${s.main.w} of ${s.vw}`);
-    record(s.expX !== null && (side === "right" ? s.expX > s.vw / 2 : s.expX < s.vw / 2), `${label}: expand control on the ${side}, where the sidebar opens`, `x=${s.expX}`);
+    record(s.expX !== null && s.expX > s.vw / 2, `${label}: expand control on the right, where the sidebar opens`, `x=${s.expX}`);
   } else {
-    const onSide = side === "right" ? s.sidebar.right === s.vw : s.sidebar.x === 0;
-    record(s.collapsed === "false" && s.sbVisible && onSide && s.sidebar.w >= 200 && s.shown > 0 && s.squeezed.length === 0 && s.focusable,
-      `${label}: sidebar open on the ${side}, readable`, `sidebar ${JSON.stringify(s.sidebar)}, squeezed ${s.squeezed.join("|") || 0}`);
-    record(s.overlap === 0 && s.main.w + s.sidebar.w <= s.vw + 1, `${label}: sidebar and page do not overlap`, `main ${s.main.x}+${s.main.w}, overlap ${s.overlap}`);
+    const width = drawer ? Math.min(300, Math.floor(0.85 * s.vw)) : 300;
+    record(s.collapsed === "false" && s.sbVisible && Math.abs(s.sidebar.right - s.vw) <= 1 && Math.abs(s.sidebar.w - width) <= 1
+      && s.shown > 0 && s.squeezed.length === 0 && s.focusable,
+      `${label}: sidebar open on the right, ${width}px, readable`, `sidebar ${JSON.stringify(s.sidebar)}, squeezed ${s.squeezed.join("|") || 0}`);
+    if (drawer) {
+      record(Math.abs(s.main.w - s.vw) <= 1, `${label}: drawer over the page from the right (page keeps its width)`, `main ${s.main.x}+${s.main.w}`);
+    } else {
+      record(s.overlap === 0 && s.main.x === 0 && s.main.w + s.sidebar.w <= s.vw + 1, `${label}: sidebar and page do not overlap`,
+        `main ${s.main.x}+${s.main.w}, sidebar ${s.sidebar.x}..${s.sidebar.right}, overlap ${s.overlap}`);
+    }
   }
-  record(s.titleGap <= 2, `${label}: title aligned to the ${side} (${s.dir})`, `gap ${s.titleGap}px`);
+  record(s.titleGap <= 2, `${label}: title aligned to the ${s.dir === "rtl" ? "right" : "left"} (${s.dir})`, `gap ${s.titleGap}px`);
   return s;
 }
 
@@ -620,7 +630,138 @@ async function flowSidebar() {
   }
 }
 
-const flows = { sidebar: flowSidebar, consent: flowConsent, micerror: flowMicError, edit: flowEdit, demo: flowDemo, upload: flowUpload, mic: flowMic, lang: flowLang, isolation: flowIsolation };
+// Repeated navigation between every page (team shell + this module), in ar / he / en. Regression check for: the
+// sidebar became very narrow and overlapped the page after page changes (worst on the audit log page), also in a
+// maximized window. Expects the sidebar to keep one readable width on every page and never to cover the page.
+const NAV_PAGES = "[...document.querySelectorAll('[data-testid=\\\"stSidebar\\\"] [role=\\\"radiogroup\\\"] label')]";
+async function navTo(page, i) {
+  const ok = await page.eval(`(() => { const l = ${NAV_PAGES}[${i}]; if (!l) return false; l.click(); return true; })()`);
+  await settle(page, 600);
+  return ok;
+}
+async function navCheck(page, label, widths) {
+  const name = await page.eval(`(${NAV_PAGES}.find((l) => l.querySelector('input:checked')) || {}).innerText || '?'`);
+  const st = await sidebarCheck(page, `${label} [${name}]`, "expanded");
+  widths.push(st.sidebar.w);
+  return st;
+}
+async function setSize(page, w, h) {
+  await page.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await settle(page, 800);
+}
+async function ensureOpen(page) {
+  if ((await page.eval("document.querySelector('[data-testid=\"stSidebar\"]').dataset.collapsed")) === "true") {
+    await toggleSidebar(page, false);
+    await settle(page, 700);
+  }
+}
+// Language switch inside the same session (sidebar select box, a react-aria combobox): LANGUAGES = ar, en, he.
+async function switchLanguage(page, index) {
+  const opened = () => waitFor(page, "document.querySelectorAll('[role=\"option\"]').length >= 3", 3000);
+  await page.eval(`(() => { const k = document.querySelector('.st-key-lang_select');
+    const t = k.querySelector('button') || k.querySelector('[role="combobox"]') || k.querySelector('input'); t.focus(); t.click(); })()`);
+  if (!(await opened())) {
+    await page.eval(`(k => (k.querySelector('input') || k.querySelector('[role="combobox"]')).focus())(document.querySelector('.st-key-lang_select'))`);
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
+    if (!(await opened())) return "no-options";
+  }
+  await page.eval(`document.querySelectorAll('[role="option"]')[${index}].click()`);
+  await settle(page, 1000);
+  return page.eval("getComputedStyle(document.querySelector('[data-testid=\"stMain\"]')).direction");
+}
+async function flowNavigation() {
+  const withVisit = argv.includes("--visit");
+  for (const lang of ["ar", "he", "en"]) {
+    const page = await openPage(`${BASE}?lang=${lang}`);
+    record(await waitFor(page, "document.querySelector('[data-testid=\"stSidebar\"] [role=\"radiogroup\"]')", 30000), `app loaded (${lang})`);
+    await settle(page, 800);
+    await ensureOpen(page);
+    const widths = [];
+    const n = await page.eval(`${NAV_PAGES}.length`);
+    record(n >= 2, `${lang}: navigation offers ${n} pages`);
+    await navCheck(page, `${lang} start`, widths);
+    for (let round = 1; round <= 3; round++) {
+      for (const i of [...Array(n).keys(), ...[...Array(n).keys()].reverse()]) {
+        record(await navTo(page, i), `${lang} round ${round}: open page ${i + 1}`);
+        if (W <= DRAWER_MAX) await ensureOpen(page);
+        await navCheck(page, `${lang} r${round} p${i + 1}`, widths);
+      }
+    }
+    // collapse / expand on the audit log page
+    await navTo(page, 1);
+    await ensureOpen(page);
+    await shot(page, `9_nav_${lang}_audit`);
+    record(await toggleSidebar(page, true), `${lang} audit: collapse button works`);
+    await sidebarCheck(page, `${lang} audit collapsed`, "collapsed");
+    await shot(page, `9_nav_${lang}_audit_collapsed`);
+    await navTo(page, 0);  // navigating while collapsed keeps it collapsed and hidden
+    await sidebarCheck(page, `${lang} collapsed after a page change`, "collapsed");
+    record(await toggleSidebar(page, false), `${lang} audit: expand button works`);
+    await navCheck(page, `${lang} re-expanded`, widths);
+    if (W <= DRAWER_MAX) await shot(page, `9_nav_${lang}_drawer`);
+    // resizing the same session: desktop -> tablet -> mobile drawer -> desktop
+    for (const [w, h] of [[1920, 1080], [1280, 720], [900, 700], [700, 800], [480, 800], [W, H]]) {
+      await setSize(page, w, h);
+      await ensureOpen(page);
+      await navTo(page, 1);
+      await sidebarCheck(page, `${lang} resized ${w}x${h}`, "expanded");
+      if (w <= DRAWER_MAX) {
+        record(await toggleSidebar(page, true), `${lang} ${w}x${h}: drawer closes`);
+        await sidebarCheck(page, `${lang} ${w}x${h} drawer closed`, "collapsed");
+        await toggleSidebar(page, false);
+      }
+    }
+    await setSize(page, W, H);
+    await ensureOpen(page);
+    // language switching in the same session, then navigation again
+    for (const [idx, code, dir] of [[2, "he", "rtl"], [1, "en", "ltr"], [0, "ar", "rtl"]]) {
+      record((await switchLanguage(page, idx)) === dir, `${lang} -> ${code}: page direction ${dir}`);
+      await ensureOpen(page);
+      for (const i of [...Array(n).keys()]) { await navTo(page, i); if (W <= DRAWER_MAX) await ensureOpen(page); await navCheck(page, `${lang}->${code} p${i + 1}`, widths); }
+    }
+    if (withVisit && lang === "ar") {
+      // A real visit (consent, real Whisper, a decision on every warning and segment, attested approval) adds the
+      // note page; then the same navigation. (The team demo page cannot create a visit with the real module.)
+      await navTo(page, 0);
+      await setDoctor(page);
+      await click(page, ".st-key-rv_mode button:nth-of-type(3)");
+      const { review } = await startAndWaitForReview(page, `nav_${lang}`);
+      record(review, `${lang}: real transcription opened the review`);
+      if (review) {
+        for (let loops = 0; loops < 80; loops++) {
+          if (await page.eval("!!(__k('rv_attest') || __k('rv_approve'))")) break;
+          if (!(await page.eval("!!__k('rv_save')"))) { await sleep(300); continue; }
+          for (let k = 0; k < 8; k++) if (!(await click(page, "[class*='st-key-rv_keep_'] button"))) break;
+          await click(page, "[class*='st-key-rv_ok_'] input");
+          await click(page, ".st-key-rv_save button");
+        }
+        await click(page, ".st-key-rv_attest input");
+        await click(page, ".st-key-rv_approve button");
+        record(await waitFor(page, "__k('rv_new_done')", 30000), `${lang}: transcript approved and handed off`);
+      }
+      const m = await page.eval(`${NAV_PAGES}.length`);
+      record(m >= 4, `${lang}: after the approved visit the navigation offers ${m} pages`);
+      for (const [idx, code] of [[0, "ar"], [2, "he"], [1, "en"]]) {
+        await switchLanguage(page, idx);
+        await ensureOpen(page);
+        for (const i of [...Array(m).keys(), ...[...Array(m).keys()].reverse()]) {
+          record(await navTo(page, i), `visit ${code}: open page ${i + 1}`);
+          if (W <= DRAWER_MAX) await ensureOpen(page);
+          await navCheck(page, `visit ${code} p${i + 1}`, widths);
+        }
+      }
+      await shot(page, `9_nav_visit_pages`);
+    }
+    const expected = W <= DRAWER_MAX ? null : 300;
+    const desk = widths.filter((x) => x === 300 || x > 260);
+    record(expected === null || (Math.max(...desk) - Math.min(...desk) <= 1 && Math.min(...desk) === 300),
+      `${lang}: sidebar width stays 300px on every page`, `min ${Math.min(...widths)}, max ${Math.max(...widths)}, ${widths.length} checks`);
+    await page.send("Page.close").catch(() => {});
+  }
+}
+
+const flows = { navigation: flowNavigation, sidebar: flowSidebar, consent: flowConsent, micerror: flowMicError, edit: flowEdit, demo: flowDemo, upload: flowUpload, mic: flowMic, lang: flowLang, isolation: flowIsolation };
 try {
   await flows[FLOW]();
 } catch (exc) {
