@@ -3,7 +3,7 @@
   "title": "Three independent referrals in one plan",
   "_note": "All patient data in this file is synthetic.",
   "note": {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "encounter_id": "enc_s02",
     "language": "he",
     "status": "approved",

@@ -3,7 +3,7 @@
   "title": "Matched, needs-review and not-found statements side by side",
   "_note": "All patient data in this file is synthetic.",
   "note": {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "encounter_id": "enc_s03",
     "language": "he",
     "status": "approved",
