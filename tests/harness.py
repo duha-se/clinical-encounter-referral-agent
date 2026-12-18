@@ -53,7 +53,7 @@ class OrchestratorTestCase(unittest.TestCase):
         )
 
     def started(self, orch: Orchestrator, eid: str = EID) -> Encounter:
-        result = orch.start(eid, "visit.wav")
+        result = orch.start(eid, "visit.wav", consent=True, recorded_by=self.dr)
         self.assertTrue(result.ok, result.reasons)
         return result.encounter
 
@@ -62,8 +62,17 @@ class OrchestratorTestCase(unittest.TestCase):
         self.assertTrue(orch.draft_note(enc).ok)
         return enc
 
-    def approved(self, orch: Orchestrator) -> Encounter:
+    def reviewed(self, orch: Orchestrator) -> Encounter:
+        """Drafted, with the doctor's decision on every suggestion (the demo note has one: statement 2)."""
         enc = self.drafted(orch)
+        for section in enc.note["sections"]:
+            for st in section["statements"]:
+                if st["kind"] == "suggestion":
+                    self.assertTrue(orch.review_suggestion(enc, st["id"], "accepted", self.dr).ok)
+        return enc
+
+    def approved(self, orch: Orchestrator) -> Encounter:
+        enc = self.reviewed(orch)
         self.assertTrue(orch.decide_note(enc, "approved", self.dr).ok)
         return enc
 

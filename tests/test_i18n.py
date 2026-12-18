@@ -27,7 +27,8 @@ class CatalogIntegrityTests(unittest.TestCase):
     def test_required_keys_exist_in_every_language(self):
         required = [f"state.{s.value}" for s in State] + [f"reason.{c}" for c in GUARDRAIL_CODES + STEP_CODES]
         required += [f"nav.{p}" for p in ("transcript", "note", "referral", "audit")]
-        required += ["doctor.label"]
+        required += ["doctor.label", "consent.label", "reason.consent_required", "reason.suggestions_unreviewed",
+                     "reason.unknown_statement", "nav.demo"]
         for lang in LANGUAGES:
             catalog = load_catalog(lang)
             self.assertEqual([k for k in required if k not in catalog], [], lang)

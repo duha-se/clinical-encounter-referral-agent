@@ -10,9 +10,11 @@ Behaviour contract:
 * Every step is audited *before* state changes. If the audit write fails the
   exception propagates and the encounter is left untouched (fail closed).
 * Audit details hold ids, counts, codes and hashes, never patient text.
-* Decisions (``correct_segment``, ``decide_note``, ``complete_without_referral``) take a ``decided_by``
-  label (letters, digits and ``._@-``) that is recorded in the audit log. It identifies who clicked; it does
-  not authenticate, because the project has no accounts.
+* A visit starts only with the patient's consent (``start(..., consent=True)``); the consent is audited.
+* Decisions (``correct_segment``, ``edit_statement``, ``review_suggestion``, ``decide_note``,
+  ``complete_without_referral``) take a ``decided_by`` label (letters, digits and ``._@-``) that is recorded
+  in the audit log. It identifies who clicked; it does not authenticate, because the project has no accounts.
+* Every diagnosis or treatment suggestion must be accepted or rejected by the doctor before the note can be approved.
 * Every module call runs in a worker thread with a timeout. A timed-out call is abandoned (Python
   cannot kill a thread), is not retried, and keeps its slot until it really returns; once all
   slots are taken further calls fail fast with ``ModuleBusy``.
@@ -43,6 +45,7 @@ CP_BEFORE_APPROVAL = "before_approval"
 CP_AFTER_REJECTION = "after_rejection"
 CP_BEFORE_REFERRAL = "before_referral"
 CP_AFTER_REFERRAL = "after_referral"
+CP_AFTER_EDIT = "after_edit"
 _REQUIRED_DOCS = {
     CP_AFTER_TRANSCRIBE: (),
     CP_AFTER_DRAFT: ("note",),
@@ -50,6 +53,7 @@ _REQUIRED_DOCS = {
     CP_AFTER_REJECTION: ("note",),
     CP_BEFORE_REFERRAL: ("note",),
     CP_AFTER_REFERRAL: ("note", "referral"),
+    CP_AFTER_EDIT: ("note",),
 }
 
 
@@ -187,7 +191,11 @@ def g_schema_consistency(ctx: GuardrailContext) -> list[Violation]:
 
 
 def g_draft_is_unapproved(ctx: GuardrailContext) -> list[Violation]:
-    if ctx.checkpoint == CP_AFTER_DRAFT and (ctx.note["status"] != "draft" or "approval" in ctx.note):
+    """A module may return only a plain draft: no approval, no pre-reviewed suggestions, no doctor edits."""
+    if ctx.checkpoint != CP_AFTER_DRAFT:
+        return []
+    pre_reviewed = any(st.get("review_status", "pending") != "pending" or st.get("edited") for st in _statements(ctx.note))
+    if ctx.note["status"] != "draft" or "approval" in ctx.note or pre_reviewed:
         return [Violation("draft_is_unapproved", "a module may only return a plain draft")]
     return []
 
@@ -220,6 +228,15 @@ def g_low_confidence_uncorrected(ctx: GuardrailContext) -> list[Violation]:
     return [Violation("low_confidence_uncorrected", f"segments {risky} need doctor review")] if risky else []
 
 
+def g_suggestions_reviewed(ctx: GuardrailContext) -> list[Violation]:
+    """Block approval while any suggestion is still waiting for the doctor's accept or reject."""
+    if ctx.checkpoint != CP_BEFORE_APPROVAL:
+        return []
+    pending = [st["id"] for st in _statements(ctx.note)
+               if st["kind"] == "suggestion" and st.get("review_status", "pending") == "pending"]
+    return [Violation("suggestions_unreviewed", f"suggestions {pending} need the doctor's review")] if pending else []
+
+
 def g_referral_requires_approval(ctx: GuardrailContext) -> list[Violation]:
     if ctx.checkpoint == CP_BEFORE_REFERRAL and (ctx.note["status"] != "approved" or "approval" not in ctx.note):
         return [Violation("referral_requires_approved_note", "referral requires a doctor-approved note")]
@@ -230,6 +247,7 @@ DEFAULT_GUARDRAILS: tuple[Guardrail, ...] = (
     g_draft_is_unapproved,
     g_speaker_attribution,
     g_low_confidence_uncorrected,
+    g_suggestions_reviewed,
     g_referral_requires_approval,
 )
 
@@ -341,15 +359,27 @@ class Orchestrator:
         return None, StepResult(False, (f"module_failed:{name}",), Encounter(enc_id))
 
     # ---- steps -----------------------------------------------------------
-    def start(self, encounter_id: str, audio_ref: str) -> StepResult:
-        """Transcribe an audio file and open the encounter (state TRANSCRIBED)."""
+    @property
+    def audio_root(self) -> Path:
+        return Path(self._cfg.audio_root)
+
+    def start(self, encounter_id: str, audio_ref: str, *, consent: bool, recorded_by: str) -> StepResult:
+        """Record the patient's consent, then transcribe the audio and open the encounter (state TRANSCRIBED).
+
+        ``consent`` must be exactly ``True``: nothing is read or sent to any module without it.
+        """
         if not isinstance(encounter_id, str) or not ENCOUNTER_ID_RE.fullmatch(encounter_id):
             raise ValueError("invalid encounter_id")
         enc = Encounter(encounter_id)
+        if consent is not True:
+            return self._reject(enc, "start", ["consent_required"])
+        if (r := self._check_actor(enc, "start", recorded_by)):
+            return r
         try:
             audio_path = resolve_audio_path(self._cfg.audio_root, audio_ref)
         except UnsafePathError:
             return self._reject(enc, "start", ["invalid_audio_ref"])
+        self._emit(encounter_id, "orchestrator", "consent_recorded", actor=recorded_by)
         transcript, failure = self._call(encounter_id, "transcription", "transcriber", self._transcriber, encounter_id, audio_path)
         if failure:
             return failure
@@ -383,6 +413,54 @@ class Orchestrator:
         enc.transcript = updated
         if stale:
             enc.note, enc.state = None, State.TRANSCRIBED
+        return StepResult(True, (), enc)
+
+    @staticmethod
+    def _statement(note: dict[str, Any], statement_id: Any) -> dict[str, Any] | None:
+        if isinstance(statement_id, bool):
+            return None
+        return next((st for st in _statements(note) if st["id"] == statement_id), None)
+
+    def review_suggestion(self, enc: Encounter, statement_id: int, decision: str, decided_by: str) -> StepResult:
+        """The doctor accepts or rejects one diagnosis or treatment suggestion of the draft."""
+        if (r := self._wrong_state(enc, "review_suggestion", {State.NOTE_DRAFTED})):
+            return r
+        if (r := self._check_actor(enc, "review_suggestion", decided_by)):
+            return r
+        if decision not in ("accepted", "rejected"):
+            return self._reject(enc, "review_suggestion", ["invalid_decision"])
+        note = copy.deepcopy(enc.note)
+        target = self._statement(note, statement_id)
+        if target is None or target["kind"] != "suggestion":
+            return self._reject(enc, "review_suggestion", ["unknown_statement"])
+        target["review_status"] = decision
+        violations = self._check(CP_AFTER_EDIT, enc.encounter_id, enc.transcript, note)
+        if violations:
+            return self._blocked(enc, violations)
+        self._emit(enc.encounter_id, "review", "suggestion_reviewed", actor=decided_by,
+                   details={"statement_id": statement_id, "decision": decision})
+        enc.note = note
+        return StepResult(True, (), enc)
+
+    def edit_statement(self, enc: Encounter, statement_id: int, text: str, decided_by: str) -> StepResult:
+        """The doctor rewrites one statement. An edited suggestion goes back to pending review."""
+        if (r := self._wrong_state(enc, "edit_statement", {State.NOTE_DRAFTED})):
+            return r
+        if (r := self._check_actor(enc, "edit_statement", decided_by)):
+            return r
+        note = copy.deepcopy(enc.note)
+        target = self._statement(note, statement_id)
+        if target is None:
+            return self._reject(enc, "edit_statement", ["unknown_statement"])
+        target["text"], target["edited"] = text, True
+        if target["kind"] == "suggestion":
+            target["review_status"] = "pending"
+        violations = self._check(CP_AFTER_EDIT, enc.encounter_id, enc.transcript, note)
+        if violations:
+            return self._blocked(enc, violations)
+        self._emit(enc.encounter_id, "review", "statement_edited", actor=decided_by, source_ids=target["source_ids"],
+                   details={"statement_id": statement_id, "text_sha256": fingerprint(text)})
+        enc.note = note
         return StepResult(True, (), enc)
 
     def draft_note(self, enc: Encounter) -> StepResult:

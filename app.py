@@ -34,7 +34,7 @@ def get_services() -> tuple[Orchestrator, AuditLog]:
 def main() -> None:
     orchestrator, audit = get_services()
     state = st.session_state
-    layout.init_session(state, st.query_params)
+    layout.init_session(state, st.query_params, demo=layout.demo_enabled())
     tr = Translator(state[layout.KEY_LANG])
     page = layout.render_shell(tr=tr, state=state)
     ctx = layout.ScreenContext(tr=tr, orchestrator=orchestrator, audit=audit, state=state)

@@ -51,7 +51,7 @@ class AppSmokeTests(unittest.TestCase):
         at.query_params["page"] = "referral"  # not allowed before approval
         at.run()
         self.assertFalse(at.exception, at.exception)
-        self.assertEqual(at.session_state["page"], "transcript")
+        self.assertEqual(at.session_state["page"], "demo")  # RAFIQ_DEMO=1: a fresh session opens on the demo page
 
     def test_doctor_label_is_sanitised(self):
         at = self.new_app().run()

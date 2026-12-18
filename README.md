@@ -4,7 +4,7 @@ Assists a doctor during a clinical encounter: transcribes the visit (Arabic, Eng
 drafts an attributed medical note, and turns an approved note into a referral with coverage
 steps. **The doctor always decides.** Modules propose; the orchestrator's code enforces the rules.
 
-Design details: [`docs/architecture.md`](docs/architecture.md). **Teammates start here: [`docs/TEAM_INTEGRATION.md`](docs/TEAM_INTEGRATION.md).**
+Design details: [`docs/architecture.md`](docs/architecture.md). **Teammates start here: [`docs/TEAM_INTEGRATION.md`](docs/TEAM_INTEGRATION.md).** Demo walkthrough: [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md). Measured results: [`docs/evaluation.md`](docs/evaluation.md).
 
 ## Quick start
 
@@ -12,7 +12,8 @@ Design details: [`docs/architecture.md`](docs/architecture.md). **Teammates star
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python3 -m pytest                          # all tests (Streamlit tests run if streamlit is installed)
-RAFIQ_DEMO=1 streamlit run app.py          # synthetic modules until the real ones are wired
+RAFIQ_DEMO=1 streamlit run app.py          # synthetic modules; opens on a step-by-step demo visit
+python3 scripts/evaluate_e2e.py --runs 100 --write   # fault-injection report into docs/evaluation.md
 ```
 
 Environment variables are listed in `.env.example`. Use synthetic data only; never real patient data.
@@ -22,10 +23,10 @@ There are no accounts or sign-in. The sidebar has a **Doctor ID** field; what yo
 
 | Owner | Entry point (exact name) | Also provides |
 |---|---|---|
-| Dema | `transcription/transcribe.py` → `transcribe(encounter_id, audio_path) -> dict` | `ui/review_screen.py` → `render(ctx)` |
-| Shahd | `documentation_agent/draft_note.py` → `draft_note(transcript) -> dict` | `ui/note_screen.py` → `render(ctx)` |
-| Jana | `services_guide/referral.py` → `build_referral(note, transcript) -> dict` | `ui/referral_screen.py` → `render(ctx)` |
-| Duha | `core/` (orchestrator, validation, audit, wiring), `app.py` | `ui/layout.py`, `ui/audit_screen.py`, `i18n/loader.py` |
+| Person 1 | `transcription/transcribe.py` → `transcribe(encounter_id, audio_path) -> dict` | `ui/review_screen.py` → `render(ctx)` |
+| Person 2 | `documentation_agent/draft_note.py` → `draft_note(transcript) -> dict` | `ui/note_screen.py` → `render(ctx)` |
+| Person 3 | `services_guide/referral.py` → `build_referral(note, transcript) -> dict` | `ui/referral_screen.py` → `render(ctx)` |
+| Person 4 | `core/` (orchestrator, validation, audit, wiring), `app.py` | `ui/layout.py`, `ui/audit_screen.py`, `i18n/loader.py` |
 
 Rules for everyone:
 
@@ -34,8 +35,10 @@ Rules for everyone:
 3. **Be fast or raise.** Every module call has a timeout (30 s by default) and is abandoned when it expires, without a retry.
    Raise `core.orchestrator.TransientModuleError` for failures that are worth one retry (rate limits, brief outages).
 4. **Screens** receive `ctx` (`ScreenContext`). Keep the encounter with `ctx.set_encounter(...)`.
-   Decisions take the doctor's label: `ctx.orchestrator.decide_note(enc, "approved", ctx.doctor_id)`,
-   likewise `correct_segment(enc, id, text, ctx.doctor_id)` and `complete_without_referral(enc, ctx.doctor_id)`. Show failures with `ui.layout.blocked_message(ctx.tr, result.reasons)`.
+   A visit starts with the patient's consent: `ctx.orchestrator.start(eid, audio, consent=True, recorded_by=ctx.doctor_id)` (the screen must show a consent checkbox, text key `consent.label`).
+   Decisions take the doctor's label: `decide_note(enc, "approved", ctx.doctor_id)`, likewise `correct_segment`, `edit_statement`,
+   `review_suggestion(enc, statement_id, "accepted"|"rejected", ctx.doctor_id)` and `complete_without_referral`.
+   The doctor must accept or reject **every suggestion** before a note can be approved. Show failures with `ui.layout.blocked_message(ctx.tr, result.reasons)`.
 5. **Translations:** add every new key to `ar.json`, `en.json` **and** `he.json` under your own namespace
    (`review`, `note`, `referral`). `tests/test_i18n.py` fails if the three files drift.
 6. **Guardrails** for your module: a function `(GuardrailContext) -> list[Violation]`, registered with

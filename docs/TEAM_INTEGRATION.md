@@ -3,6 +3,17 @@
 Person 4's part (orchestrator, validation, audit log, app shell, i18n loader, tests) is done and tested.
 Your job is to plug your module, screen and translations into it. Nothing in `core/` needs to change for that.
 
+## 0. What changed in contract v1.1 (read this first)
+
+| Who | Change |
+|---|---|
+| **Everyone (screens)** | `start()` needs `consent=True, recorded_by=ctx.doctor_id`; show a consent checkbox (`consent.label`). New doctor actions: `review_suggestion`, `edit_statement`. |
+| **P2: note** | `schema_version` is now `"1.1"`. Every statement of kind `suggestion` **must** have `references` (1-10 short citations) and should return `review_status: "pending"`. Never return `review_status` or `references` on patient or doctor statements, and never set `edited`. A note with a pre-reviewed suggestion is blocked. |
+| **P3: referral** | `schema_version` is now `"1.1"`. `service.code` became `service.codes[{authority, code}]` (one code per authority: clalit, meuhedet, moh, hospital, ...). New: `service.locations[{name, languages}]`, `support[]` (national insurance, associations, equipment, accessible transport, with the documents needed), and `patient_card{where_to_book, what_to_bring[], how_much, coverage_confirmed_by, appointment_confirmed_by}` (Arabic text) which **replaces** `patient_instructions_ar`. |
+| **P1: transcript** | No change. |
+
+The reference payloads are `tests/fixtures.py` (`valid_note`, `valid_referral`) and `core/demo_modules.py`.
+
 ## 1. Set up (once)
 
 ```bash
@@ -39,8 +50,13 @@ Also yours: unit tests for your module in `tests/`, optional guardrails, and a s
 ### Rules for screens
 - `render(ctx)` receives a `ScreenContext`: `ctx.tr` (translator), `ctx.orchestrator`, `ctx.audit`, `ctx.state`,
   `ctx.doctor_id` (the label from the sidebar), `ctx.encounter`, `ctx.set_encounter(enc)`.
+- **Consent first.** `start(encounter_id, audio_ref, consent=True, recorded_by=ctx.doctor_id)`. Without `consent=True`
+  nothing is read or sent to any module (`consent_required`). Show a checkbox with the text `consent.label`.
 - **Decisions take the doctor's label** (`decided_by`): `decide_note(enc, "approved", ctx.doctor_id)`,
-  `correct_segment(enc, segment_id, text, ctx.doctor_id)`, `complete_without_referral(enc, ctx.doctor_id)`.
+  `correct_segment(enc, segment_id, text, ctx.doctor_id)`, `complete_without_referral(enc, ctx.doctor_id)`,
+  `edit_statement(enc, statement_id, text, ctx.doctor_id)` (the doctor rewrites a sentence of the draft; an edited
+  suggestion goes back to pending) and `review_suggestion(enc, statement_id, "accepted" | "rejected", ctx.doctor_id)`.
+  **Approval is blocked until every suggestion has been accepted or rejected** (`suggestions_unreviewed`).
   The label is stored in the audit log. It is not authentication (there are no accounts). A malformed label is
   rejected with `invalid_decided_by`; always pass `ctx.doctor_id`, which is already sanitized.
 - Every step returns `StepResult(ok, reasons, encounter)`. When `ok` is false nothing changed; show
@@ -60,8 +76,10 @@ def render(ctx: ScreenContext) -> None:
     tr, enc = ctx.tr, ctx.encounter
     if enc is None:
         audio_name = st.text_input("audio file name")        # a file inside RAFIQ_AUDIO_ROOT
+        consent = st.checkbox(tr.t("consent.label"))
         if st.button(tr.t("common.start")):
-            result = ctx.orchestrator.start("enc_" + secrets.token_hex(6), audio_name)
+            result = ctx.orchestrator.start("enc_" + secrets.token_hex(6), audio_name,
+                                            consent=consent, recorded_by=ctx.doctor_id)
             if result.ok:
                 ctx.set_encounter(result.encounter)
                 st.rerun()
@@ -86,7 +104,11 @@ A guardrail that raises counts as a block. Add a localized message for any new r
 
 ### Schema changes
 Schemas are the contracts. If you must change yours, change the schema, update `tests/fixtures.py` and the demo stubs
-in `core/demo_modules.py`, run all tests, and tell Person 4 in the pull request.
+in `core/demo_modules.py`, bump `schema_version`, run all tests, and tell Person 4 in the pull request.
+
+### A working reference
+Run `RAFIQ_DEMO=1 streamlit run app.py` and open the demo page: it walks one visit through every step, including the two
+that must be blocked. Its code (`core/demo_flow.py`, `ui/demo_screen.py`) shows how to call each step and render the result.
 
 ## 3. Switching from the demo to your real module
 1. Add your file with the exact path and function name from the table.
@@ -109,5 +131,7 @@ in `core/demo_modules.py`, run all tests, and tell Person 4 in the pull request.
 |---|---|
 | `WiringError: ... is not available` | The module file or function name differs from the table, or `RAFIQ_DEMO=1` is missing |
 | Step returns `module_failed` | Your function raised or took over 30 s. Check the exception type in the audit log page |
+| Step returns `consent_required` | `start()` was called without `consent=True` |
+| Step returns `suggestions_unreviewed` | Accept or reject every suggestion first (`review_suggestion`) |
 | Step returns `schema_consistency` | Your output does not match the schema; run `validate(...)` on it |
 | Step returns `invalid_decided_by` | You passed your own string; use `ctx.doctor_id` |

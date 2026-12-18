@@ -143,14 +143,20 @@ def _note_rules(doc: Mapping[str, Any]) -> list[ValidationIssue]:
     return issues
 
 
-def _no_rules(_doc: Mapping[str, Any]) -> list[ValidationIssue]:
-    return []
+def _referral_rules(doc: Mapping[str, Any]) -> list[ValidationIssue]:
+    issues: list[ValidationIssue] = []
+    seen: set[str] = set()
+    for i, entry in enumerate(doc["service"]["codes"]):
+        if entry["authority"] in seen:
+            issues.append(ValidationIssue(f"/service/codes/{i}/authority", "duplicate authority"))
+        seen.add(entry["authority"])
+    return issues
 
 
 _SEMANTIC: Mapping[str, Callable[[Mapping[str, Any]], list[ValidationIssue]]] = {
     "transcript": _transcript_rules,
     "note": _note_rules,
-    "referral": _no_rules,
+    "referral": _referral_rules,
 }
 
 
