@@ -1444,10 +1444,12 @@ class ReferralDatabaseSafetyTests(unittest.TestCase):
                               capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
 
-    def test_the_agent_is_not_wired_into_the_app_yet(self):
-        # core/wiring.py loads services_guide/referral.py as soon as it exists; the independent
-        # agent must not create it before the referral contract (v1.1) is agreed with P4.
-        self.assertFalse((COMMITTED_DB.parent / "referral.py").exists())
+    def test_the_team_adapter_exists_and_the_agent_does_not_depend_on_it(self):
+        # core/wiring.py loads services_guide/referral.py. It was created only once the referral
+        # contract was agreed with P4; the independent agent must stay usable without it.
+        self.assertTrue((COMMITTED_DB.parent / "referral.py").exists())
+        self.assertNotIn("services_guide.referral\n", Path(referral_agent.__file__).read_text(encoding="utf-8"))
+        self.assertNotIn("import referral\n", Path(referral_agent.__file__).read_text(encoding="utf-8"))
 
 
 
@@ -2150,6 +2152,211 @@ class ReferralSchemaV12Tests(unittest.TestCase):
         doc = self.doc()
         doc["service"]["codes"].append(dict(doc["service"]["codes"][0]))
         self.assertEqual([i.message for i in self.issues(doc)], ["duplicate authority"])
+
+
+
+# --------------------------------------------------------------------------
+# services_guide/referral.py: build_referral (team entry point, schema v1.2)
+# --------------------------------------------------------------------------
+import copy  # noqa: E402
+import re  # noqa: E402
+
+from core.validate_schemas import ValidationIssue, validate as validate_document  # noqa: E402
+from services_guide import referral as referral_module  # noqa: E402
+from services_guide.referral import (ReferralBuildError, ReferralInputError, ReferralRefusal,  # noqa: E402
+                                     ServiceNotResolved, build_referral)
+
+SECRETARY = "عند السكرتيرة"
+
+
+class BuildReferralTests(ReferralAgentTestCase):
+    def p2_note(self, language: str, order: str = "بطلب تصوير رنين مغناطيسي للركبة.") -> tuple[dict, dict]:
+        try:
+            from documentation_agent.draft_note import draft_note
+            from tests.test_documentation_rules import make_transcript
+        except ImportError:
+            self.skipTest("documentation_agent (P2) is not on this branch")
+        transcript = make_transcript(("عندي وجع بالركبة من أسبوعين", "patient", "ar"), (order, "doctor", "ar"))
+        with mock.patch.dict("os.environ", {"RAFIQ_NOTE_LANGUAGE": language}):
+            note = draft_note(transcript)
+        return dict(note, status="approved",
+                    approval={"decided_by": "dr_test", "decided_at": "2026-12-18T10:00:00Z"}), transcript
+
+    def refusal(self, note: dict, **kwargs) -> ReferralRefusal:
+        with self.assertRaises(ReferralRefusal) as caught:
+            build_referral(note, None, **kwargs)
+        return caught.exception
+
+    # -- the real P2 output -------------------------------------------------
+    def test_real_p2_note_builds_a_valid_v12_referral(self):
+        catalog_code = next(c for c in select_service("svc_mri_knee")["codes"])
+        for language in ("en", "he"):
+            for form17 in (False, True):
+                with self.subTest(language=language, needs_form17=form17):
+                    note, transcript = self.p2_note(language)
+                    doc = build_referral(note, transcript, needs_form17=form17)
+                    self.assertEqual(validate_document("referral", doc), [])
+                    self.assertEqual((doc["schema_version"], doc["encounter_id"], doc["doctor_approved"]),
+                                     ("1.2", note["encounter_id"], False))
+                    self.assertEqual(doc["service"]["service_id"], "svc_mri_knee")
+                    self.assertEqual(doc["service"]["codes"], [{"authority": "moh", "code": catalog_code["code"],
+                                                                "verification_status": "unverified"}])
+                    self.assertEqual(doc["service"]["locations"], [{"name": SECRETARY, "languages": []}])
+                    self.assertEqual(doc["copay"], {"amount": None, "currency": "ILS", "exempt": None})
+                    self.assertEqual((doc["support"], doc["needs_form17"]), ([], form17))
+                    card = doc["patient_card"]
+                    self.assertEqual([card[k] for k in ("where_to_book", "how_much", "coverage_confirmed_by",
+                                                        "appointment_confirmed_by")], [SECRETARY] * 4)
+                    self.assertEqual(card["what_to_bring"], ["التحويلة"])
+                    if form17:
+                        self.assertEqual((doc["handoff_type"], doc["next_step"]), (3, "secretary"))
+                        self.assertEqual(doc["required_actions"], ["توجّه إلى السكرتيرة لإصدار טופס 17"])
+                    else:
+                        self.assertEqual((doc["handoff_type"], doc["next_step"]), (1, "referral_ready"))
+                        self.assertNotIn("required_actions", doc)
+
+    def test_the_p2_xray_order_resolves_to_the_xray_service(self):
+        note, _ = self.p2_note("en", "رح أطلب صورة أشعة للركبة")
+        doc = build_referral(note, None, needs_form17=False)
+        self.assertEqual((doc["service"]["service_id"], doc["service"]["codes"][0]["code"]), ("svc_xray_knee", "73560"))
+
+    # -- the doctor's Form 17 answer ----------------------------------------
+    def test_the_form17_answer_is_required_and_never_defaulted(self):
+        note = self.doctor_plan("MRI של הברך")
+        for value in (None, 0, 1, "yes", "true", [], {}):
+            with self.subTest(value=value):
+                self.assertEqual(self.refusal(note, needs_form17=value).reason, "form17_answer_required")
+        self.assertEqual(self.refusal(note).reason, "form17_answer_required")
+
+    # -- no service can be chosen -------------------------------------------
+    def test_unresolved_services_raise_with_static_reasons(self):
+        cases = {
+            "not found": (self.doctor_plan("MRI של הכתף"), "not_found"),
+            "negated": (self.doctor_plan("לא נדרש MRI של הברך"), "needs_review"),
+            "conflicting detail": (self.doctor_plan("knee MRI with contrast"), "needs_review"),
+            "two services": (self.doctor_plan("MRI של הברך", 'אק"ג'), "multiple"),
+            "no plan doctor statement": (approved_note([("patient_statement", "MRI של הברך")]), "no_explicit_services"),
+        }
+        for label, (note, code) in cases.items():
+            with self.subTest(label):
+                error = self.refusal(note, needs_form17=False)
+                self.assertIsInstance(error, ServiceNotResolved)
+                self.assertEqual((error.code, error.reason, str(error)), (code, "service_" + code, "service_" + code))
+
+    def test_a_note_without_a_plan_is_no_explicit_services(self):
+        note = NoExplicitServicesTests.without_plan()
+        self.assertEqual(self.refusal(note, needs_form17=False).reason, "service_no_explicit_services")
+
+    def test_one_found_service_is_not_chosen_while_another_needs_review(self):
+        note = self.doctor_plan('אק"ג', "לא נדרש CT")
+        self.assertEqual(self.refusal(note, needs_form17=False).reason, "service_needs_review")
+        doc = build_referral(note, None, service_id="svc_ecg", needs_form17=False)  # the doctor chooses
+        self.assertEqual(doc["service"]["service_id"], "svc_ecg")
+
+    def test_the_same_service_in_two_statements_is_one_service(self):
+        doc = build_referral(self.doctor_plan('אק"ג', "ECG"), None, needs_form17=False)
+        self.assertEqual(doc["service"]["service_id"], "svc_ecg")
+
+    # -- the doctor's explicit choice ---------------------------------------
+    def test_a_manual_pick_may_be_any_catalog_service(self):
+        note = self.doctor_plan("MRI של הברך")
+        for service in self.catalog.services:
+            with self.subTest(service.service_id):
+                doc = build_referral(note, None, service_id=service.service_id, needs_form17=False)
+                self.assertEqual(validate_document("referral", doc), [])
+                self.assertEqual(doc["service"]["service_id"], service.service_id)
+                self.assertEqual([(c["authority"], c["code"]) for c in doc["service"]["codes"]],
+                                 [(c["authority"].lower(), c["code"]) for c in service.codes])
+
+    def test_unknown_or_malformed_service_ids_are_refused(self):
+        note = self.doctor_plan("MRI של הברך")
+        for value in ("svc_nope", "MRI-0042", "", 42, True, ["svc_ecg"], b"svc_ecg"):
+            with self.subTest(value=value):
+                error = self.refusal(note, service_id=value, needs_form17=False)
+                self.assertEqual((type(error), error.reason), (ReferralInputError, "unknown_service"))
+
+    def test_a_flagged_service_cannot_be_forced_through_by_id(self):
+        note = self.doctor_plan("אקו לב לילד")          # child echo: 93307 is adult TTE only
+        self.assertEqual(self.refusal(note, service_id="svc_echo_tte_adult", needs_form17=False).reason,
+                         "service_needs_review")
+        negated = self.doctor_plan("לא נדרש MRI של הברך")
+        self.assertEqual(self.refusal(negated, service_id="svc_mri_knee", needs_form17=False).reason,
+                         "service_needs_review")
+
+    # -- nothing invented ---------------------------------------------------
+    def test_no_invented_numbers_phones_urls_or_amounts(self):
+        note, transcript = self.p2_note("en")
+        for form17 in (False, True):
+            doc = build_referral(note, transcript, needs_form17=form17)
+            skipped = {("schema_version",), ("encounter_id",), ("service", "service_id")}
+            fixed_form17_text = "توجّه إلى السكرتيرة لإصدار טופס 17"   # "17" is the form's name, not a value
+            found: list[str] = []
+
+            def walk(value, path=()):
+                if isinstance(value, dict):
+                    for key, child in value.items():
+                        walk(child, path + (key,))
+                elif isinstance(value, list):
+                    for child in value:
+                        walk(child, path)
+                elif isinstance(value, str) and path not in skipped and path[:2] != ("service", "name") \
+                        and path != ("service", "codes", "code") and value != fixed_form17_text:
+                    found.append(value)
+            walk(doc)
+            self.assertTrue(found)
+            for text in found:
+                self.assertIsNone(re.search(r"[0-9\u0660-\u0669\u06f0-\u06f9@]|https?:|www\.", text), text)
+            self.assertEqual((doc["copay"]["amount"], doc["copay"]["exempt"]), (None, None))
+            self.assertNotIn("booking_contact", doc)
+
+    def test_the_input_is_not_modified(self):
+        note, transcript = self.p2_note("he")
+        before = copy.deepcopy((note, transcript))
+        build_referral(note, transcript, needs_form17=True)
+        self.assertEqual((note, transcript), before)
+
+    # -- safety nets --------------------------------------------------------
+    def test_unapproved_or_invalid_notes_raise_and_return_nothing(self):
+        draft = approved_note([("doctor_statement", "MRI של הברך")], status="draft")
+        with self.assertRaises(NoteNotApprovedError):
+            build_referral(draft, None, needs_form17=False)
+        invalid = self.doctor_plan("MRI של הברך")
+        invalid["sections"] = []
+        with self.assertRaises(InvalidNoteError):
+            build_referral(invalid, None, needs_form17=False)
+
+    def test_an_invalid_document_is_never_returned(self):
+        fake = [ValidationIssue("/copay/amount", "value SECRET-PHI")]
+        with mock.patch.object(referral_module, "validate", return_value=fake):
+            with self.assertRaises(ReferralBuildError) as caught:
+                build_referral(self.doctor_plan("MRI של הברך"), None, needs_form17=False)
+        self.assertIn("/copay/amount", str(caught.exception))
+        self.assertNotIn("SECRET", str(caught.exception))
+
+    def test_refusals_carry_no_text(self):
+        for note, kwargs in ((self.doctor_plan(SECRET + " MRI של הכתף"), {"needs_form17": False}),
+                             (self.doctor_plan("MRI של הברך"), {"service_id": SECRET, "needs_form17": False}),
+                             (self.doctor_plan(SECRET + " MRI של הברך"), {})):
+            error = self.refusal(note, **kwargs)
+            self.assertNotIn(SECRET, repr(error) + str(error.args))
+            self.assertIsNone(error.__context__)
+            self.assertRegex(error.reason, r"^[a-z][a-z0-9_]{0,47}$")
+
+    def test_the_reason_codes_are_closed_sets(self):
+        for cls in (ServiceNotResolved, ReferralInputError):
+            with self.assertRaises(ValueError):
+                cls("free text from a caller")
+
+    # -- the team contract --------------------------------------------------
+    def test_entry_point_matches_the_wiring_contract(self):
+        import inspect
+        from core import wiring
+        params = inspect.signature(build_referral).parameters
+        self.assertEqual(list(params)[:2], ["note", "transcript"])
+        for name in ("service_id", "needs_form17"):
+            self.assertEqual(params[name].kind, inspect.Parameter.KEYWORD_ONLY)
+            self.assertIsNone(params[name].default)
+        self.assertIs(wiring.load_modules(demo=True).referral_service, build_referral)
 
 
 if __name__ == "__main__":
