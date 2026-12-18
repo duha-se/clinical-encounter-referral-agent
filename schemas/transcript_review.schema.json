@@ -257,6 +257,53 @@
         "raw_text": {
           "type": "string",
           "description": "Whisper's full text exactly as returned, unmodified (including leading spaces)."
+        },
+        "removed_segments": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Segments of the raw Whisper output that were NOT turned into review segments: only a trailing run of empty, word-less, zero-duration segments (rule trailing_empty_zero_duration_v1). raw_text and every other segment are unchanged.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "index",
+              "start",
+              "end",
+              "text",
+              "avg_logprob",
+              "no_speech_prob",
+              "temperature",
+              "reason"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "start": {
+                "type": "number"
+              },
+              "end": {
+                "type": "number"
+              },
+              "text": {
+                "type": "string",
+                "pattern": "^\\s*$"
+              },
+              "avg_logprob": {
+                "type": "number"
+              },
+              "no_speech_prob": {
+                "type": "number"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "reason": {
+                "const": "trailing_empty_zero_duration_v1"
+              }
+            }
+          }
         }
       }
     },

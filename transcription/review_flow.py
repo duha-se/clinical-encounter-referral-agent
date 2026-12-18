@@ -42,7 +42,7 @@ from asr_engine import (DEFAULT_DOWNLOAD_ROOT, SUPPORTED_DEVICES, SUPPORTED_LANG
                         WhisperEngine, checkpoint_path)
 from encounter import Encounter, EncounterError
 from handoff import audio_ref, check_encounters_base
-from jobs import DONE, FAILED, JOBS, DuplicateJob, Job, JobRegistry
+from jobs import DONE, FAILED, JOBS, Busy, DuplicateJob, Job, JobRegistry
 from pipeline import STAGES, PipelineError, PipelineSettings, run_pipeline
 from review import ApprovalError, ReviewError, ReviewSession, approve, export_approved, export_review
 from review.session import REVIEWER_ID_RE, is_blocking
@@ -138,7 +138,7 @@ def warning_kind(w: dict) -> str:
     if typ == "low_confidence":
         return "unclear"
     if typ == "possible_hallucination":
-        return "no_voice"
+        return {"repeated_text": "repeat", "zero_duration_text": "no_time"}.get(d.get("reason"), "no_voice")
     return "generic"
 
 
@@ -349,6 +349,12 @@ class ReviewFlow:
             self.jobs.submit(enc.id, work)
         except DuplicateJob:
             return Feedback("info", "already_processing")
+        except Busy:
+            # nothing was stored: the staged file stays (cleaned up again with the workspace) for a retry
+            if temp is not None:
+                ws.temp_cleanup = weakref.finalize(ws, shutil.rmtree, temp, True)
+            self._record(ws, "transcription", "transcription_refused_busy", actor, {"source": kind})
+            return Feedback("warning", "busy")
         ws.phase = "processing"
         return None
 

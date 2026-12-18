@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT))
 import evaluate_guardrails as eg  # noqa: E402
 from evaluate import evaluate_terms, finding_core, negation_lost  # noqa: E402
 from guardrails import GUARDRAILS_VERSION, Lexicon, analyze_transcript, cue_role, norm, tokenize  # noqa: E402
+from tests.local_data import require  # noqa: E402
 from tests.test_guardrails import make_transcript, run  # noqa: E402
 from text_normalization import DEFAULT_CONFIG, normalize_arabic  # noqa: E402
 
@@ -279,8 +280,9 @@ class NewTermTests(unittest.TestCase):
 
     def test_lexicon_version_and_entries(self):
         lex = Lexicon.load()
-        self.assertEqual(lex.version, "0.3.0")
-        self.assertEqual(GUARDRAILS_VERSION, "0.4.0")
+        # 0.3.0 entries must still be present in later versions (lexicon 0.4.0 / guardrails 0.5.0 added to them)
+        self.assertEqual(lex.version, "0.4.0")
+        self.assertEqual(GUARDRAILS_VERSION, "0.5.0")
         for term in ("sym_paresthesia", "sym_numbness", "sym_urinary_difficulty", "sym_weakness"):
             self.assertEqual(lex.category(term), "symptom")
         self.assertIn(("سنين",), lex.time_units)
@@ -352,6 +354,7 @@ class StoredVisitRegressionTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        require("arabic_visits")
         cls.report = eg.run(list(eg.VISITS), "whisper_turbo", "sentence")
 
     def test_expected_clinical_findings_on_the_reference_text(self):

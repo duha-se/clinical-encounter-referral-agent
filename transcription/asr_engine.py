@@ -227,6 +227,28 @@ def checkpoint_path(model: str, download_root: str) -> Path:
     return Path(download_root) / os.path.basename(whisper._MODELS[model])  # noqa: SLF001
 
 
+_VERIFIED: dict[tuple, bool] = {}
+
+
+def verify_checkpoint(model: str, ckpt: Path) -> None:
+    """Security audit (2026-12-18): a changed checkpoint makes whisper.load_model re-download it from the internet
+    (its own SHA-256 check), which breaks "never download implicitly". Check the published SHA-256 first and refuse
+    instead. Once per file version and process (the model is cached after the first load)."""
+    st = ckpt.stat()
+    key = (str(ckpt), st.st_size, st.st_mtime_ns)
+    if _VERIFIED.get(key):
+        return
+    expected = whisper._MODELS[model].split("/")[-2]  # noqa: SLF001 -- the hash is part of the official URL
+    h = hashlib.sha256()
+    with open(ckpt, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 24), b""):
+            h.update(chunk)
+    if h.hexdigest() != expected:
+        raise ModelLoadError(f"Model checkpoint {ckpt.name} does not match its published SHA-256; it was not "
+                             "loaded and nothing was downloaded. Replace it deliberately.")
+    _VERIFIED[key] = True
+
+
 # --------------------------------------------------------------------------- #
 # Engine
 # --------------------------------------------------------------------------- #
@@ -255,6 +277,7 @@ class WhisperEngine:
             raise ModelLoadError(
                 f"Model checkpoint not found at {ckpt}. Download it deliberately "
                 f"(EngineConfig(allow_download=True)) -- the engine never downloads implicitly.")
+        verify_checkpoint(self.config.model, ckpt)
 
     def _load_on(self, device: str) -> tuple[Any, bool, float]:
         key = (self.config.model, device)

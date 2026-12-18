@@ -170,6 +170,18 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+MIN_FREE_BYTES = 512 * 1024 * 1024    # kept free for the system after storing a recording
+
+
+def check_disk_space(src: Path, encounter: Encounter, limits: AudioLimits = DEFAULT_LIMITS) -> None:
+    """Security audit (2026-12-18): refuse before writing anything when the original copy, the processed WAV and
+    the transcripts would not fit (a full disk can corrupt other encounters' files)."""
+    need = src.stat().st_size + int(limits.max_duration_s * TARGET_RATE * 2) + MIN_FREE_BYTES
+    free = shutil.disk_usage(encounter.root).free
+    if free < need:
+        raise AudioValidationError("disk_full", f"{free} bytes free, {need} needed")
+
+
 def preserve_original(src: Path, encounter: Encounter, container: str) -> Path:
     """Byte-for-byte copy with exclusive create: an existing file is never overwritten."""
     dst = encounter.root / f"original.{container}"
@@ -276,6 +288,7 @@ def ingest(source: str | Path, encounter: Encounter, *, source_kind: str, displa
     consent.require(encounter, source=source_kind)
     pr = probe(src, limits)
     consent.bind_recording(encounter, sha256_file(src))  # a different recording needs a new confirmation
+    check_disk_space(src, encounter, limits)
     original = preserve_original(src, encounter, pr.container)
     processed = encounter.processed_audio
     if pr.container == "wav" and (problem := _wav_problem(original)):

@@ -52,7 +52,7 @@ def asr_transcript(visit: str, prediction: str, segmentation: str) -> dict:
         model="large-v3" if "large_v3" in prediction else "turbo", device_requested="cpu",
         device_used="cpu", decode_options=dict(DECODING), fallbacks=[], runtime_workarounds=[],
         model_cache_hit=True, load_seconds=0.0, transcribe_seconds=0.0)
-    return build_transcript(result, f"{visit}_{prediction}", data_classification="synthetic",
+    return build_transcript(result, f"{visit}_{prediction}".replace("/", "_"), data_classification="synthetic",
                             created_at="2026-12-17T00:00:00+00:00", segmentation=segmentation)
 
 
@@ -73,7 +73,7 @@ def reference_transcript(visit: str) -> dict:
                      "words": words, "warnings": []})
         t += len(tokens) * 0.4 + 0.5
     return {
-        "schema_version": "0.1.0", "encounter_id": f"{visit}_reference", "created_at": "2026-12-17T00:00:00+00:00",
+        "schema_version": "0.1.0", "encounter_id": f"{visit}_reference".replace("/", "_"), "created_at": "2026-12-17T00:00:00+00:00",
         "data_classification": "synthetic", "review_status": "pending_review",
         "language": {"mode": "explicit", "code": lang, "scope": "recording", "detection_probabilities": None,
                      "detected_outside_supported": None},
@@ -94,7 +94,10 @@ def describe(t: dict) -> dict:
             d = w.get("details") or {}
             term = d.get("term") or d.get("allergen") or {}
             rows.append({"segment": s["id"], "segment_text": s["text"], "type": w["type"], "severity": w["severity"],
-                         "text": w["text"], "polarity": "present" if w["type"] == "critical_value" else d.get("polarity"),
+                         # a finding attributed to another person (guardrails >= 0.5.0) is not the patient's
+                         # affirmed finding; it is reported as "other_person" whatever its polarity
+                         "text": w["text"], "polarity": "present" if w["type"] == "critical_value" else (
+                             "other_person" if d.get("experiencer") == "other_person" else d.get("polarity")),
                          "term_id": f"value:{d.get('category')}" if w["type"] == "critical_value" else term.get("term_id"),
                          "category": d.get("category"), "statement": d.get("statement_type"),
                          "requires_confirmation": bool(w.get("requires_confirmation")),

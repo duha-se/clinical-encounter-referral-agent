@@ -1,5 +1,5 @@
 {
- "version": "0.3.0",
+ "version": "0.4.0",
  "description": "Starter medical lexicon for Rafiq transcript guardrails (Palestinian Arabic primary care, with Hebrew and English equivalents). Used for exact detection, fuzzy near-miss suggestions, negation/allergy/critical-value analysis. Matching is done on text normalized with transcription/text_normalization.py (diacritics, tatweel, punctuation removed; Alef variants unified), plus Arabic article/proclitic stripping in guardrails.py.",
  "provenance": {
   "author": "Person 1 (transcription module), curated manually on 2026-12-10.",
@@ -512,7 +512,8 @@
      "panadol"
     ],
     "he": [
-     "אקמול"
+     "אקמול",
+     "אקמולי"
     ]
    }
   },
@@ -924,8 +925,12 @@
      "وجع رأس",
      "ألم في الرأس"
     ],
-    "en": [],
-    "he": []
+    "en": [
+     "headaches"
+    ],
+    "he": [
+     "כאבי ראש"
+    ]
    }
   },
   {
@@ -973,7 +978,13 @@
     ],
     "he": [
      "הקאות",
-     "הקאתי"
+     "הקאתי",
+     "הקיא",
+     "הקיאה",
+     "הקיאו",
+     "להקיא",
+     "מקיא",
+     "מקיאה"
     ]
    }
   },
@@ -1070,7 +1081,13 @@
      "كحة",
      "قحة",
      "بسعل",
-     "بكح"
+     "بكح",
+     "بيسعل",
+     "بتسعل",
+     "يسعل",
+     "بيكح",
+     "بتكح",
+     "يكح"
     ],
     "en": [
      "coughing"
@@ -1095,9 +1112,17 @@
     ],
     "en": [
      "dyspnea",
-     "breathlessness"
+     "breathlessness",
+     "short of breath",
+     "breathless",
+     "difficulty breathing",
+     "trouble breathing"
     ],
-    "he": []
+    "he": [
+     "קושי בנשימה",
+     "קשיי נשימה",
+     "קשה לי לנשום"
+    ]
    }
   },
   {
@@ -1181,8 +1206,13 @@
    },
    "variants": {
     "ar": [],
-    "en": [],
-    "he": []
+    "en": [
+     "bleed",
+     "bled"
+    ],
+    "he": [
+     "דימומים"
+    ]
    }
   },
   {
@@ -1243,9 +1273,17 @@
     ],
     "en": [
      "type ii diabetes",
-     "t2dm"
+     "t2dm",
+     "type two diabetes",
+     "type 2 diabetes",
+     "diabetes type two",
+     "diabetes type 2"
     ],
-    "he": []
+    "he": [
+     "סוכרת סוג שתיים",
+     "סוכרת מסוג 2",
+     "סוכרת מסוג שתיים"
+    ]
    }
   },
   {
@@ -1349,8 +1387,13 @@
      "مشاكل بالقلب",
      "مشاكل في القلب"
     ],
-    "en": [],
-    "he": []
+    "en": [
+     "heart problems",
+     "heart condition"
+    ],
+    "he": [
+     "מחלות לב"
+    ]
    }
   },
   {
@@ -1568,7 +1611,11 @@
      "تحليل دم",
      "فحوصات دم"
     ],
-    "en": [],
+    "en": [
+     "blood tests",
+     "bloods",
+     "blood work"
+    ],
     "he": [
      "בדיקות דם"
     ]
@@ -1884,7 +1931,9 @@
     "en": [
      "lab"
     ],
-    "he": []
+    "he": [
+     "מעבדת"
+    ]
    }
   },
   {
@@ -2057,7 +2106,12 @@
     "مليلتر",
     "ml",
     "milliliter",
-    "מ\"ל"
+    "מ\"ל",
+    "מיליליטר",
+    "milliliters",
+    "millilitre",
+    "millilitres",
+    "mls"
    ]
   },
   {
@@ -2172,7 +2226,10 @@
     "once daily",
     "once a day",
     "qd",
-    "פעם ביום"
+    "פעם ביום",
+    "one time a day",
+    "once per day",
+    "פעם אחת ביום"
    ]
   },
   {
@@ -2185,7 +2242,11 @@
     "twice daily",
     "twice a day",
     "bid",
-    "פעמיים ביום"
+    "פעמיים ביום",
+    "two times a day",
+    "twice per day",
+    "two times daily",
+    "פעמיים ליום"
    ]
   },
   {
@@ -2197,7 +2258,11 @@
     "3 مرات باليوم",
     "three times a day",
     "tid",
-    "שלוש פעמים ביום"
+    "שלוש פעמים ביום",
+    "three times daily",
+    "three times per day",
+    "3 times a day",
+    "3 פעמים ביום"
    ]
   },
   {
@@ -2275,6 +2340,20 @@
     "as needed",
     "prn",
     "לפי הצורך"
+   ]
+  },
+  {
+   "id": "four_times_daily",
+   "variants": [
+    "four times a day",
+    "four times daily",
+    "4 times a day",
+    "qid",
+    "ارבع مرات باليوم",
+    "أربع مرات باليوم",
+    "4 مرات باليوم",
+    "ארבע פעמים ביום",
+    "4 פעמים ביום"
    ]
   }
  ],
@@ -2585,7 +2664,9 @@
    "לא זוכר",
    "לא זוכרת",
    "חושב",
-   "חושבת"
+   "חושבת",
+   "אם",
+   "במקרה ש"
   ],
   "en": [
    "maybe",
@@ -2594,7 +2675,9 @@
    "possibly",
    "probably",
    "as far as i know",
-   "i don t remember"
+   "i don t remember",
+   "if",
+   "whether"
   ]
  },
  "trailing_hedges": {
@@ -2724,7 +2807,12 @@
   "אלרגיה",
   "אלרגי",
   "אלרגית",
-  "רגישות"
+  "רגישות",
+  "حساسيتي",
+  "حساسيته",
+  "حساسيتها",
+  "حساسيتك",
+  "حساسيات"
  ],
  "vital_keywords": {
   "temperature": [
@@ -2738,7 +2826,9 @@
    "temperature",
    "temp",
    "fever",
-   "חום"
+   "חום",
+   "החום",
+   "חום גוף"
   ],
   "blood_glucose": [
    "سكر",
@@ -2748,7 +2838,8 @@
    "glucose",
    "sugar",
    "blood sugar",
-   "סוכר"
+   "סוכר",
+   "הסוכר"
   ],
   "blood_pressure": [
    "ضغط",
@@ -2758,7 +2849,10 @@
    "الضغط",
    "blood pressure",
    "bp",
-   "לחץ דם"
+   "לחץ דם",
+   "לחץ הדם",
+   "הלחץ דם",
+   "הלחץ"
   ],
   "pulse": [
    "نبض",
@@ -2767,7 +2861,9 @@
    "نبضه",
    "pulse",
    "heart rate",
-   "דופק"
+   "דופק",
+   "הדופק",
+   "קצב לב"
   ],
   "oxygen_saturation": [
    "اكسجين",
@@ -2879,9 +2975,83 @@
    "ten": 10,
    "twenty": 20,
    "fifty": 50,
-   "hundred": 100
+   "hundred": 100,
+   "eleven": 11,
+   "twelve": 12,
+   "thirteen": 13,
+   "fourteen": 14,
+   "fifteen": 15,
+   "sixteen": 16,
+   "seventeen": 17,
+   "eighteen": 18,
+   "nineteen": 19,
+   "thirty": 30,
+   "forty": 40,
+   "sixty": 60,
+   "seventy": 70,
+   "eighty": 80,
+   "ninety": 90
   },
-  "notes": "ست (six) and تلت (third) are omitted on purpose: they are frequent non-numeric words in dialect (lady / one third). Hebrew number words are not parsed; Hebrew digits are."
+  "notes": "ست (six) and تلت (third) are omitted on purpose: they are frequent non-numeric words in dialect (lady / one third). Hebrew number words are not parsed; Hebrew digits are. 0.4.0: Hebrew and more English number words are parsed (he/en only): compound numbers without 'and' (thirty seven, מאה חמישים), Hebrew teens (שמונה עשרה), 'נקודה'/'point' decimals and 'וחצי'. Arabic parsing is unchanged. שני (also 'second'/'Monday') is omitted.",
+  "he": {
+   "אחת": 1,
+   "אחד": 1,
+   "שתיים": 2,
+   "שתים": 2,
+   "שניים": 2,
+   "שתי": 2,
+   "שלוש": 3,
+   "שלושה": 3,
+   "ארבע": 4,
+   "ארבעה": 4,
+   "חמש": 5,
+   "חמישה": 5,
+   "שש": 6,
+   "שישה": 6,
+   "שבע": 7,
+   "שבעה": 7,
+   "שמונה": 8,
+   "תשע": 9,
+   "תשעה": 9,
+   "עשר": 10,
+   "עשרה": 10,
+   "עשרים": 20,
+   "שלושים": 30,
+   "ארבעים": 40,
+   "חמישים": 50,
+   "שישים": 60,
+   "שבעים": 70,
+   "שמונים": 80,
+   "תשעים": 90,
+   "מאה": 100,
+   "מאתיים": 200,
+   "אלף": 1000,
+   "אלפיים": 2000
+  },
+  "he_multipliers": {
+   "מאות": 100,
+   "אלפים": 1000
+  },
+  "en_multipliers": {
+   "thousand": 1000
+  },
+  "he_fractions": {
+   "חצי": 0.5,
+   "רבע": 0.25
+  },
+  "en_fractions": {
+   "half": 0.5
+  },
+  "decimal_markers": [
+   "נקודה",
+   "point"
+  ],
+  "teen_markers": {
+   "he": [
+    "עשרה",
+    "עשר"
+   ]
+  }
  },
  "fuzzy_stopwords": [
   "دكتور",
@@ -2936,7 +3106,14 @@
   "تعملي",
   "اعمل",
   "نحتاج",
-  "بنقرر"
+  "بنقرر",
+  "בלילה",
+  "ובלילה",
+  "בלילות",
+  "הלילה",
+  "אתמול",
+  "מאתמול",
+  "ואתמול"
  ],
  "time_units": {
   "description": "A number directly followed by one of these is a duration ('من تلات سنين', 'صارلي 5 أيام'), not a measurement or a dose. After an interval marker ('كل 8 ساعات') it is a frequency. Only a leading و is stripped, so 'باليوم' (per day) is not a duration.",
@@ -3068,6 +3245,174 @@
   }
  },
  "changelog": [
-  "0.3.0 (2026-12-17): symptoms tingling, numbness, difficulty urinating, weakness; time_units, interval_markers, clock_time_markers (durations / intervals / clock times are not measurements); ma_conjunction_heads and ma_ambiguous_heads (temporal ما is not a negation); negation_soundalikes (possible misrecognized negation). Added after the visit_003 evaluation; the entries are general Levantine / clinical forms, not model outputs."
- ]
+  "0.3.0 (2026-12-17): symptoms tingling, numbness, difficulty urinating, weakness; time_units, interval_markers, clock_time_markers (durations / intervals / clock times are not measurements); ma_conjunction_heads and ma_ambiguous_heads (temporal ما is not a negation); negation_soundalikes (possible misrecognized negation). Added after the visit_003 evaluation; the entries are general Levantine / clinical forms, not model outputs.",
+  "0.4.0 (2026-12-18): English/Hebrew generalization from the PriMock57 and Hebrew TTS evaluations (reference transcripts were not changed): variants (short of breath, type two diabetes, blood tests, Hebrew plural/verb forms: כאבי ראש, מחלות לב, דימומים, הקיא, קושי בנשימה), ml = מיליליטר, frequencies 'two/four times a day', Hebrew vital-keyword forms (לחץ הדם, הדופק), Hebrew and more English number words, fuzzy stopwords בלילה/אתמול, conditional cues if/אם, other_person_markers, first_person_markers, resolved_markers. Arabic lists unchanged except new other_person/first_person markers. Held-out Arabic long scenarios (after their blind evaluation): possessive allergy keywords (حساسيتي/حساسيته/حساسيتها/حساسيتك/حساسيات), Arabic resolved_markers ('بس هلأ لا'), cough verb forms (بيسعل/بتسعل/بيكح)."
+ ],
+ "other_person_markers": {
+  "description": "A finding in the same sentence AFTER one of these is about someone other than the patient (family history, a neighbour). Children are not listed: in a paediatric visit the child is the patient.",
+  "en": [
+   "my dad",
+   "my father",
+   "my mum",
+   "my mom",
+   "my mother",
+   "my brother",
+   "my sister",
+   "my grandfather",
+   "my grandmother",
+   "my grandad",
+   "my granddad",
+   "my grandma",
+   "my nan",
+   "my uncle",
+   "my aunt",
+   "my auntie",
+   "my wife",
+   "my husband",
+   "my partner",
+   "my cousin",
+   "my parents",
+   "my family",
+   "my neighbour",
+   "my neighbor",
+   "my friend",
+   "family history",
+   "in the family",
+   "runs in the family",
+   "his father",
+   "his mother",
+   "her father",
+   "her mother"
+  ],
+  "he": [
+   "אבא שלי",
+   "אמא שלי",
+   "אח שלי",
+   "אחות שלי",
+   "אבי",
+   "אמי",
+   "אחי",
+   "אחותי",
+   "סבא שלי",
+   "סבתא שלי",
+   "סבא",
+   "סבתא",
+   "דוד שלי",
+   "דודה שלי",
+   "בעלי",
+   "אשתי",
+   "השכן שלי",
+   "השכנה שלי",
+   "שכן",
+   "שכנה",
+   "במשפחה",
+   "היסטוריה משפחתית",
+   "אבא שלו",
+   "אמא שלו",
+   "אח שלו",
+   "אחות שלו",
+   "אבא שלה",
+   "אמא שלה",
+   "אח שלה",
+   "אחות שלה"
+  ],
+  "ar": [
+   "أبوي",
+   "ابوي",
+   "أبوه",
+   "ابوه",
+   "أبوها",
+   "ابوها",
+   "أمي",
+   "امي",
+   "إمي",
+   "أمه",
+   "امه",
+   "أمها",
+   "امها",
+   "أخوي",
+   "اخوي",
+   "أخوه",
+   "اخوه",
+   "أختي",
+   "اختي",
+   "أخته",
+   "اخته",
+   "جدي",
+   "جدو",
+   "ستي",
+   "تيتا",
+   "عمي",
+   "خالي",
+   "عمتي",
+   "خالتي",
+   "جوزي",
+   "مرتي",
+   "زوجي",
+   "زوجتي",
+   "أهلي",
+   "اهلي",
+   "عيلتي",
+   "بالعيلة",
+   "في العيلة",
+   "جارنا",
+   "جارتنا",
+   "جاري",
+   "جارتي"
+  ]
+ },
+ "first_person_markers": {
+  "description": "A first-person statement between an other-person marker and the finding gives the finding back to the patient ('my dad has heart disease and I have diabetes').",
+  "en": [
+   "i",
+   "i ve",
+   "i m",
+   "me",
+   "myself"
+  ],
+  "he": [
+   "אני",
+   "לי",
+   "יש לי",
+   "היה לי",
+   "הייתה לי"
+  ],
+  "ar": [
+   "انا",
+   "أنا",
+   "عندي",
+   "معي",
+   "بحس"
+  ]
+ },
+ "resolved_markers": {
+  "description": "A short clause right after a finding saying it is over ('but not now'): the finding is reported as uncertain (past / resolved), not as a current affirmed finding.",
+  "en": [
+   "but not now",
+   "not anymore",
+   "not any more",
+   "no longer",
+   "but not anymore",
+   "but now no"
+  ],
+  "he": [
+   "אבל עכשיו לא",
+   "עכשיו לא",
+   "כבר לא",
+   "אבל כבר לא",
+   "היום לא",
+   "אבל היום לא"
+  ],
+  "ar": [
+   "بس هلأ لا",
+   "هلأ لا",
+   "بس هلق لا",
+   "هلق لا",
+   "بس هلا لا",
+   "بس هلأ ما في",
+   "هلأ ما في",
+   "بس هلأ خلص",
+   "هلأ خلص راح"
+  ]
+ }
 }

@@ -48,6 +48,7 @@ import sys
 from dataclasses import asdict, dataclass, field, fields
 from difflib import SequenceMatcher
 from functools import lru_cache
+from itertools import product
 from pathlib import Path
 
 from rapidfuzz import process
@@ -57,7 +58,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from text_normalization import normalize_arabic  # noqa: E402
 from transcript_validation import validate_transcript  # noqa: E402
 
-GUARDRAILS_VERSION = "0.4.0"
+GUARDRAILS_VERSION = "0.5.0"
 SOURCE = "guardrails"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LEXICON = "transcription/medical_lexicon.json"
@@ -145,10 +146,23 @@ def term_candidates(tok: str) -> tuple[str, ...]:
                             nxt.append(r)
             frontier = nxt
     elif _HEBREW.search(tok):
-        for p in HE_PREFIXES:
-            if tok.startswith(p) and len(tok) - len(p) >= 3:
-                out.append(tok[len(p):])
+        frontier = [tok]  # 0.5.0: stacked prefixes ("ושהכולסטרול", "מהאמלודיפין"), at most three letters
+        for _ in range(3):
+            nxt = []
+            for t in frontier:
+                if t[:1] in HE_PREFIXES and len(t) - 1 >= 3 and t[1:] not in out:
+                    out.append(t[1:])
+                    nxt.append(t[1:])
+            frontier = nxt
     return tuple(out)
+
+
+def _rest_forms(tok: "Token") -> tuple[str, ...]:
+    """Later words of a multi-word term: Hebrew may add the article ה to each word ("ההמוגלובין המסוכרר")."""
+    n = tok.norm
+    if _HEBREW.search(n) and n.startswith("ה") and len(n) > 3:
+        return (n, n[1:])
+    return (n,)
 
 
 def conj_candidates(tok: str) -> tuple[str, ...]:
@@ -225,6 +239,16 @@ class Lexicon:
         self.multipliers = {norm(k): v for k, v in nw["ar_multipliers"].items()}
         self.multipliers["hundred"] = 100
         self.fractions = {norm(k): v for k, v in nw["ar_fractions"].items()}
+        # 0.5.0: Hebrew / English number words, parsed only for Hebrew and Latin tokens (Arabic parsing unchanged)
+        self.he_numbers = {norm(k): v for k, v in nw.get("he", {}).items()}
+        self.word_multipliers = {norm(k): v for k, v in {**nw.get("he_multipliers", {}), **nw.get("en_multipliers", {}),
+                                                         "hundred": 100, "hundreds": 100}.items()}
+        self.word_fractions = {norm(k): v for k, v in {**nw.get("he_fractions", {}), **nw.get("en_fractions", {})}.items()}
+        self.decimal_markers = {norm(x) for x in nw.get("decimal_markers", [])}
+        self.teen_markers = {norm(x) for x in nw.get("teen_markers", {}).get("he", [])}
+        self.other_person = _phrases(x for k in ("ar", "he", "en") for x in data.get("other_person_markers", {}).get(k, []))
+        self.first_person = _phrases(x for k in ("ar", "he", "en") for x in data.get("first_person_markers", {}).get(k, []))
+        self.resolved = _phrases(x for k in ("ar", "he", "en") for x in data.get("resolved_markers", {}).get(k, []))
         self.stopwords = {norm(w) for w in data["fuzzy_stopwords"]}
         # Number roles (0.3.0): a duration, an interval or a clock time is not a measurement or a dose.
         langs = lambda key: [x for k in ("ar", "he", "en") for x in data.get(key, {}).get(k, [])]  # noqa: E731
@@ -236,7 +260,8 @@ class Lexicon:
         self.ma_ambiguous_heads = {norm(x) for x in langs("ma_ambiguous_heads")}
         sound = data.get("negation_soundalikes", {})
         self.soundalikes = {norm(k): v for lang in ("ar", "he", "en") for k, v in sound.get(lang, {}).items()}
-        self.functional = (set(self.numbers) | set(self.multipliers) | set(self.fractions)
+        self.functional = (set(self.numbers) | set(self.multipliers) | set(self.fractions) | set(self.he_numbers)
+                           | set(self.word_multipliers) | set(self.word_fractions) | self.decimal_markers
                            | {w for p in self.time_units for w in p} | set(self.soundalikes)
                            | self.allergy_keywords | self.breakers
                            | {w for group in (self.negation, self.uncertainty, self.trailing_hedges, self.question_words,
@@ -404,11 +429,13 @@ def find_exact(view: SegmentView, lex: Lexicon) -> list[Occurrence]:
     while i < len(toks):
         hit = None
         for n in range(min(lex.max_term_tokens, len(toks) - i), 0, -1):
-            rest = [t.norm for t in toks[i + 1:i + n]]
-            for c in toks[i].cands:
-                key = " ".join([c, *rest])
-                if key in lex.term_index:
-                    hit = (n, key)
+            for rest in product(*(_rest_forms(t) for t in toks[i + 1:i + n])):
+                for c in toks[i].cands:
+                    key = " ".join([c, *rest])
+                    if key in lex.term_index:
+                        hit = (n, key)
+                        break
+                if hit:
                     break
             if hit:
                 break
@@ -423,15 +450,19 @@ def find_exact(view: SegmentView, lex: Lexicon) -> list[Occurrence]:
     return out
 
 
-def _rank(query_forms: set[str], keys: list[str], lex: Lexicon, cfg: GuardrailConfig) -> list[tuple]:
+def _rank(query_forms: set[str], keys: list[str], lex: Lexicon, cfg: GuardrailConfig,
+          *, split_word: bool = False) -> list[tuple]:
+    """split_word (0.5.0): the query is several tokens written together ("לפני צילין" -> "פניצילין"); an exact
+    match then means a term split by ASR, which the exact search cannot see, so it is kept."""
     best: dict[str, tuple] = {}
     for q in query_forms:
         if len(q.replace(" ", "")) < cfg.fuzzy_min_length:
             continue
         for key, score, _ in process.extract(q, keys, scorer=Levenshtein.normalized_similarity,
                                              score_cutoff=cfg.fuzzy_min_score, limit=10):
-            if len(key.replace(" ", "")) < cfg.fuzzy_min_length or score >= 1.0:
+            if len(key.replace(" ", "")) < cfg.fuzzy_min_length or (score >= 1.0 and not split_word):
                 continue
+            score = min(score, 0.99)  # a split term is still a near miss, never an exact finding
             for eid in lex.term_index[key]:
                 if lex.category(eid) in FUZZY_CATEGORIES and score > best.get(eid, ("", "", 0))[2]:
                     best[eid] = (eid, key, score)
@@ -458,7 +489,7 @@ def find_fuzzy(view: SegmentView, covered: set[int], lex: Lexicon, cfg: Guardrai
                 spaced = {" ".join([c, *rest]) for c in group[0].cands}
                 joined = {"".join([c, *rest]) for c in group[0].cands}
                 ranked = sorted(_rank(spaced, lex.fuzzy_multi.get(n, []), lex, cfg)
-                                + _rank(joined, lex.fuzzy_single, lex, cfg), key=lambda r: (-r[2], r[0]))
+                                + _rank(joined, lex.fuzzy_single, lex, cfg, split_word=True), key=lambda r: (-r[2], r[0]))
                 seen, dedup = set(), []
                 for r in ranked:
                     if r[0] not in seen:
@@ -467,6 +498,18 @@ def find_fuzzy(view: SegmentView, covered: set[int], lex: Lexicon, cfg: Guardrai
                 ranked = dedup
             if ranked:
                 cands.append((span, ranked))
+    # 0.5.0: a term split in two by ASR ("לפני צילין" = פניצילין): exact when joined, even if one half is a
+    # function word (לפני). Only exact joins, so ordinary word pairs are not matched.
+    for i in range(len(toks) - 1):
+        span = (i, i + 1)
+        if any(p in covered for p in span) or toks[i].is_number or toks[i + 1].is_number:
+            continue
+        for c in toks[i].cands:
+            ids = lex.term_index.get(c + toks[i + 1].norm, set())
+            ids = sorted(e for e in ids if lex.category(e) in FUZZY_CATEGORIES)
+            if ids and len(c) >= 2 and len(toks[i + 1].norm) >= 2:
+                cands.append((span, [(e, c + toks[i + 1].norm, 0.99) for e in ids]))
+                break
     chosen, used = [], set()
     for span, ranked in sorted(cands, key=lambda c: (-c[1][0][2], -len(c[0]), c[0])):
         if used & set(span):
@@ -494,12 +537,15 @@ class Context:
     cross_segment: bool = False
     related_segment_ids: list = field(default_factory=list)
     scope_note: str | None = None
+    experiencer: str = "patient"       # patient | other_person (0.5.0: family history, a neighbour)
+    experiencer_cue: str | None = None
 
     def to_dict(self) -> dict:
         return {"statement_type": self.statement_type, "polarity": self.polarity,
                 "negation_cue": self.negation_cue, "uncertainty_cue": self.uncertainty_cue,
                 "cross_segment": self.cross_segment, "related_segment_ids": self.related_segment_ids,
-                "scope_note": self.scope_note}
+                "scope_note": self.scope_note, "experiencer": self.experiencer,
+                "experiencer_cue": self.experiencer_cue}
 
 
 def clause_bounds(toks: list[Token], start: int, end: int, lex: Lexicon) -> tuple[int, int]:
@@ -529,6 +575,7 @@ def _find_phrases(toks: list[Token], lo: int, hi: int, phrases: set, skip: set[i
 
 
 SCOPE_WINDOW_NOTE = "negation cue earlier in the clause, outside the scope window"
+HE_NOT_VERBS = {"יש", "אני", "הוא", "היא"}  # Hebrew openers that are not verbs (existential / pronouns)
 
 
 def _joined(toks: list[Token], i: int, lex: Lexicon, head: str | None = None) -> bool:
@@ -583,6 +630,9 @@ def negation_scope(toks: list[Token], cue_at: int, cue: tuple, start: int, findi
                     return "uncertain", "the negative word may be a separate answer, not part of this statement"
                 if i - first > 1:
                     return "uncertain", "a new statement may start between the negation and the term"
+            elif _HEBREW.search(phrase[0]) and i == first and phrase[0] not in HE_NOT_VERBS:
+                pass  # 0.5.0: "לא היה לי קוצר נשימה": לא directly before the verb negates that verb
+                # ("לא יש לי" / "לא אני" are not Hebrew: they keep the uncertain reading)
             elif own_subject:
                 return "uncertain", "the negative word may belong to a separate answer or statement"
             i += len(phrase)
@@ -682,10 +732,26 @@ def _statement_type(toks: list[Token], lo: int, hi: int, start: int, negated: bo
     return "statement"
 
 
+def _marker_at(toks: list[Token], i: int, phrases: set[tuple]) -> tuple | None:
+    """phrase_at with clitic-stripped first word, also for short Hebrew words ("לאח שלי" -> "אח שלי")."""
+    n = toks[i].norm
+    firsts = set(toks[i].cands) | ({n[1:], n[2:]} if _HEBREW.search(n) and n[:1] in HE_PREFIXES and len(n) > 2 else set())
+    best = None
+    for p in phrases:
+        if p[0] in firsts and i + len(p) <= len(toks) and all(toks[i + k].norm == p[k] for k in range(1, len(p))):
+            if best is None or len(p) > len(best):
+                best = p
+    return best
+
+
 def analyze_context(views: list[SegmentView], s: int, start: int, end: int,
                     lex: Lexicon, cfg: GuardrailConfig) -> Context:
     view, toks = views[s], views[s].tokens
     lo, hi = clause_bounds(toks, start, end, lex)
+    # 0.5.0: a clause cannot end on a determiner: "I didn't have any, fever" is one clause (a disfluent comma)
+    while (lo > 0 and toks[lo - 1].raw.rstrip().endswith(",") and toks[lo - 1].norm in lex.determiners
+           and toks[lo - 1].norm not in lex.answer_negative and not _ARABIC.search(toks[lo - 1].norm)):
+        lo = clause_bounds(toks, lo - 1, lo, lex)[0]
     ctx = Context()
 
     unc = _find_phrases(toks, lo, hi, lex.uncertainty)
@@ -768,6 +834,44 @@ def analyze_context(views: list[SegmentView], s: int, start: int, end: int,
     if changed is not None and not any(k in view.findings for k in range(changed, start)):
         ctx.polarity = "uncertain"
         ctx.scope_note = "a word about stopping or forgetting comes before the term"
+
+    # 0.5.0 Hebrew word order: the term opens the clause and a bare negation closes it ("סחרחורת לא.", "חום אין.")
+    if (ctx.polarity == "affirmed" and ctx.statement_type == "statement" and lo == start and end < hi
+            and _HEBREW.search(toks[start].norm) and toks[end].norm in ("לא", "אין") and end + 1 == hi):
+        ctx.polarity, ctx.negation_cue, ctx.negation_positions = "negated", toks[end].norm, (end,)
+        ctx.scope_note = "negation after the term (Hebrew word order)"
+
+    # 0.5.0: "בהתחלה היו שלשולים, אבל עכשיו לא." -- a short closing clause says the finding is over
+    if ctx.polarity == "affirmed" and hi < len(toks):
+        k = hi + 1 if toks[hi].norm in lex.alternative | {"אבל", "but", "بس", "لكن"} and hi + 1 < len(toks) else hi
+        done = phrase_at(toks, k, lex.resolved) or phrase_at(toks, hi, lex.resolved)
+        if done:
+            start_at = k if phrase_at(toks, k, lex.resolved) == done else hi
+            last = start_at + len(done) - 1
+            if last == len(toks) - 1 or toks[last].ends_clause:
+                ctx.polarity, ctx.uncertainty_cue = "uncertain", " ".join(done)
+                ctx.scope_note = "described as past / resolved, not as a current finding"
+
+    # 0.5.0: about someone else ("my dad has got heart disease", "לאחותי יש אלרגיה לאספירין")
+    sent_lo = start
+    while sent_lo > 0 and not toks[sent_lo - 1].raw.rstrip().endswith((".", "?", "!", "؟")):
+        sent_lo -= 1
+    other = None
+    for j in range(sent_lo, start):
+        p = _marker_at(toks, j, lex.other_person)
+        if p and j + len(p) <= start:
+            other = (j, p)
+    if other:
+        j, p = other
+        mine = any(phrase_at(toks, k, lex.first_person) for k in range(j + len(p), start))
+        # "كنت بساعد أخوي ينقل ... ومن يومها بلش الوجع": "and" opening a new clause between the marker and the
+        # finding ends the attribution; "my dad has heart disease and diabetes" (a list of findings) does not.
+        new_clause = any((toks[k].norm in lex.additive or (len(toks[k].norm) > 2 and toks[k].norm[0] in "وו"
+                                                            and toks[k].norm not in lex.finding_heads))
+                         and k not in view.findings and k + 1 not in view.findings
+                         for k in range(j + len(p), start))
+        if not mine and not new_clause:
+            ctx.experiencer, ctx.experiencer_cue = "other_person", " ".join(p)
 
     if ctx.polarity == "affirmed" and ctx.statement_type == "statement":  # "وارفارين ما باخده"
         k = end
@@ -890,6 +994,9 @@ def detect_terms(views, occs, lex, cfg, lang, skip: set) -> list[tuple[int, dict
             sev = "info" if question else TERM_SEVERITY[o.category]
             msg = (f"{o.category.replace('_', ' ').capitalize()} mentioned"
                    + (" in a question." if question else ". Confirm against the audio / record."))
+            if ctx.experiencer == "other_person":
+                msg += (f" The sentence is about another person ('{ctx.experiencer_cue}'), e.g. family history: "
+                        "do not record it as the patient's own finding without checking.")
             out.append((o.seg, make_warning(v, "medical_term", sev, o.positions, msg, details,
                                             key=f"term|{o.entry_id}")))
     return out
@@ -947,14 +1054,71 @@ def detect_medication_denials(views, occs, lex, cfg) -> list[tuple[int, dict]]:
     return out
 
 
+def _word_value(tok: "Token", lex: Lexicon, *, prefix_ok: bool) -> float | None:
+    n = tok.norm
+    if n in lex.he_numbers:
+        return float(lex.he_numbers[n])
+    if n in lex.numbers and not _ARABIC.search(n):
+        return float(lex.numbers[n])
+    if prefix_ok and _HEBREW.search(n) and n[:1] in "ובלמהכש" and n[1:] in lex.he_numbers:
+        return float(lex.he_numbers[n[1:]])  # "מחמישה", "לעשרה", "ושש"
+    return None
+
+
+def parse_number_words(toks: list[Token], i: int, lex: Lexicon) -> tuple[float, int] | None:
+    """0.5.0: Hebrew / English number words, compounds without "and" ("thirty seven", "מאה חמישים",
+    "שמונה מאות שבעים וחמישה", "מאה ושמונה עשרה", "שלושים ותשע נקודה ארבע", "שתיים וחצי")."""
+    value = _word_value(toks[i], lex, prefix_ok=True)
+    if value is None:
+        return None
+    last, j = value, i + 1
+    while j < len(toks):
+        w = toks[j].norm
+        if w == "and" and j + 1 < len(toks) and _word_value(toks[j + 1], lex, prefix_ok=False) is not None:
+            j += 1
+            continue
+        joined = _HEBREW.search(w) and w.startswith("ו") and len(w) > 2
+        base = w[1:] if joined else w
+        nv = _word_value(toks[j], lex, prefix_ok=False) if not joined else (
+            float(lex.he_numbers[base]) if base in lex.he_numbers else None)
+        if base in lex.word_multipliers and last < 1000:
+            mult = lex.word_multipliers[base]
+            value, last = value - last + last * mult, last * mult
+        elif w in lex.teen_markers and 1 <= last < 10:
+            value, last = value + 10, last + 10
+        elif w in lex.decimal_markers and j + 1 < len(toks):
+            d = toks[j + 1]
+            dv = float(d.norm) if d.is_number else _word_value(d, lex, prefix_ok=False)
+            if dv is None or not dv.is_integer() or value != int(value):
+                break
+            value = float(f"{int(value)}.{int(dv)}")
+            j += 2
+            break
+        elif joined and base in lex.word_fractions:
+            value += lex.word_fractions[base]
+            j += 1
+            break
+        elif nv is not None and nv < last and (last >= 100 or last % 10 == 0) and nv < 10 ** len(str(int(last % 1000 or last))):
+            value, last = value + nv, nv
+        else:
+            break
+        j += 1
+    return value, j - i
+
+
 def parse_number(toks: list[Token], i: int, lex: Lexicon) -> tuple[float, int] | None:
     t = toks[i]
+    if not t.is_number and not _ARABIC.search(t.norm):
+        return parse_number_words(toks, i, lex)
+    # 0.5.0: Arabic preposition ل/ب on a number word ("لألف ملغ", "بخمسة"), only when the rest is a number word
+    bare = t.norm[1:] if (len(t.norm) > 3 and t.norm[0] in "لب" and t.norm not in lex.numbers
+                          and t.norm[1:] in lex.numbers.keys() | lex.multipliers.keys()) else t.norm
     if t.is_number:
         value = float(t.norm)
-    elif t.norm in lex.numbers:
-        value = float(lex.numbers[t.norm])
-    elif t.norm in lex.multipliers:
-        value = float(lex.multipliers[t.norm])
+    elif bare in lex.numbers:
+        value = float(lex.numbers[bare])
+    elif bare in lex.multipliers:
+        value = float(lex.multipliers[bare])
     elif t.norm in lex.fractions:
         value = float(lex.fractions[t.norm])
     else:
@@ -1019,6 +1183,9 @@ def _separated(toks: list[Token], lo: int, hi: int, lex: Lexicon) -> bool:
             or any(set(toks[k].conj) & lex.breakers for k in range(lo + 1, hi)))
 
 
+ANSWER_FILLERS = {"uh", "um", "er", "erm", "ah", "eh", "אה", "אמ", "אממ", "אהה"}  # Arabic fillers: unchanged (none)
+
+
 def _vital_keyword(views, s, i, lex, cfg) -> tuple[str, str, bool, tuple] | None:
     """(kind, keyword, from previous segment, keyword positions in segment s) for the number at token i.
     The keyword must belong to the number's own clause: "ما عندي سكري بس عندي ضغط ..." does not make a later
@@ -1033,12 +1200,17 @@ def _vital_keyword(views, s, i, lex, cfg) -> tuple[str, str, bool, tuple] | None
                 best = (j, kind, " ".join(p), len(p))
     if best:
         return best[1], best[2], False, tuple(range(best[0], best[0] + best[3]))
-    if i < cfg.context_window and s > 0 and not _separated(toks, 0, i, lex):
+    first = 0
+    while first < i and toks[first].norm in ANSWER_FILLERS:  # 0.5.0: "Uh, thirty seven" answers the question
+        first += 1
+    if i - first < cfg.context_window and s > 0 and not _separated(toks, first, i, lex):
         prev = views[s - 1].tokens
-        for j in range(len(prev) - 1, max(-1, len(prev) - 1 - (cfg.context_window - i)), -1):
+        # 0.5.0: a question that ends the previous segment is the number's context ("What was your temperature?")
+        asked = bool(prev) and prev[-1].question
+        for j in range(len(prev) - 1, max(-1, len(prev) - 1 - (cfg.context_window - (i - first))), -1):
             for kind, phrases in lex.vital_keywords.items():
                 p = phrase_at(prev, j, phrases, full_cands=True)
-                if p and not _separated(prev, j + len(p) - 1, len(prev), lex):
+                if p and not _separated(prev, j + len(p) - 1, len(prev) - (1 if asked else 0), lex):
                     return kind, " ".join(p), True, ()
     return None
 
@@ -1257,6 +1429,9 @@ def detect_allergies(views, occs, lex, cfg, lang) -> tuple[list, set]:
                                                " without an identifiable allergen.") + " Confirm.")
                 if allergen and allergen.kind == "fuzzy":
                     msg += " The allergen name looks misrecognized; candidates are suggested, not applied."
+                if ctx.experiencer == "other_person":
+                    msg += (f" The allergy is attributed to another person ('{ctx.experiencer_cue}'), not the patient. "
+                            "Confirm whose allergy it is.")
                 details = {**ctx.to_dict(), "allergen": a_ref, "generic_any": generic}
                 if cross:
                     details["cross_segment"] = True
@@ -1281,6 +1456,112 @@ def detect_non_speech(views) -> list[tuple[int, dict]]:
                 "Little or no human voice was found in the audio of this segment. Speech recognition can invent text "
                 "for silence or noise. Listen, then confirm the words or mark the segment as not speech.",
                 dict(flag.get("details") or {}), key="no_voice")))
+    return out
+
+
+REPEAT_LOOKBACK = 6        # earlier review units compared (a question/answer pair and its repeat)
+REPEAT_MIN_TOKENS = 3      # "Yes." / "Any allergies?" alone are not flagged
+REPEAT_LEADERS = {"and", "so", "ok", "okay", "right", "um", "uh", "ו", "אז", "טוב", "و", "طيب", "يعني"}
+ZERO_DURATION_TEXT_S = 0.05
+ZERO_DURATION_FILLERS = {"uh", "um", "er", "erm", "ah", "okay", "ok", "yeah", "so", "and", "i", "well", "right",
+                         "אה", "אמ", "אממ", "טוב", "אוקיי", "יעני", "اه", "يعني", "طيب", "اوكي", "امم"}
+
+
+def _shape(v: "SegmentView", lex: Lexicon) -> tuple[tuple, tuple]:
+    """(word shape with numbers replaced, the numbers) of a review unit, leading connectors ignored."""
+    toks = v.tokens
+    k = 0
+    while k < len(toks) and toks[k].norm in REPEAT_LEADERS:
+        k += 1
+    shape, values = [], []
+    while k < len(toks):
+        parsed = parse_number(toks, k, lex)
+        if parsed:
+            shape.append("#")
+            values.append(_fmt(parsed[0]))
+            k += parsed[1]
+        else:
+            shape.append(toks[k].norm)
+            k += 1
+    return tuple(shape), tuple(values)
+
+
+def detect_repetitions(views, lex) -> list[tuple[int, dict]]:
+    """G (0.5.0): ASR can write a sentence it already wrote, sometimes with another number ("Do you take it three
+    times a day? Yes ... Do you take it four times a day? Yes" when one question was asked). A unit that repeats
+    one of the previous units (same words, leading "and/so" ignored, numbers compared separately) AND carries
+    medical content is flagged; with different numbers it is critical. Nothing is removed automatically."""
+    out = []
+    shapes = [_shape(v, lex) for v in views]
+    for v in views:
+        shape, values = shapes[v.index]
+        if len([w for w in shape if w != "#"]) < REPEAT_MIN_TOKENS:
+            continue
+        medical = bool(v.findings) or bool(values) or any(
+            phrase_at(v.tokens, k, set(lex.frequencies)) for k in range(len(v.tokens)))
+        if not medical:
+            continue
+        earlier = next((w for w in reversed(views[max(0, v.index - REPEAT_LOOKBACK):v.index])
+                        if shapes[w.index][0] == shape), None)
+        if earlier is None:
+            continue
+        conflict = shapes[earlier.index][1] != values
+        out.append((v.index, make_warning(
+            v, "possible_hallucination", "critical" if conflict else "warning", tuple(t.pos for t in v.tokens),
+            ("This segment repeats an earlier segment with DIFFERENT numbers. Speech recognition may have invented "
+             "one of them. Listen and keep only what was said." if conflict else
+             "This segment repeats an earlier segment word for word and contains medical content. Speech "
+             "recognition sometimes repeats text that was said once. Listen: keep it if it was really said twice, "
+             "otherwise mark it as not said."),
+            {"reason": "repeated_text", "repeats_segment": earlier.seg["id"], "conflicting_numbers": conflict,
+             "numbers": list(values), "earlier_numbers": list(shapes[earlier.index][1]),
+             "related_segment_ids": [earlier.seg["id"]]},
+            key=f"repeat|{earlier.seg['id']}", requires_confirmation=True)))
+    return out
+
+
+def detect_zero_duration_text(views) -> list[tuple[int, dict]]:
+    """G (0.5.0): text whose segment has no duration. Never seen in beam-search output of the evaluation, frequent
+    in greedy output next to invented text: there is no audio behind these words."""
+    out = []
+    for v in views:
+        seg = v.seg
+        if v.tokens and v.basis != "edited_text" and seg["end"] - seg["start"] < ZERO_DURATION_TEXT_S:
+            filler = all(t.norm in ZERO_DURATION_FILLERS for t in v.tokens)  # "uh," / "Okay." carry no content
+            out.append((v.index, make_warning(
+                v, "possible_hallucination", "info" if filler else "warning", tuple(t.pos for t in v.tokens),
+                "These words have no duration in the audio (start = end). Speech recognition may have invented "
+                "them. Listen, then confirm the words or mark them as not said.",
+                {"reason": "zero_duration_text", "start": seg["start"], "end": seg["end"], "filler_only": filler},
+                key="zero_duration", requires_confirmation=not filler)))
+    return out
+
+
+HE_LO_BEFORE = {"יש", "אין"}
+HE_LO_AFTER = {"כואב", "כואבת", "שכואב", "שכואבת"}
+
+
+def detect_hebrew_lo_homophone(views) -> list[tuple[int, dict]]:
+    """G (0.5.0): לא (not) and לו (to him / his) sound the same. "לא" or "שלא" directly before יש/אין, or right
+    after כואב, is not normal Hebrew; ASR probably wrote לא for לו ("לאבא שלא יש אלרגיה", "שכואב לא באוזן").
+    A wrong negation can flip a finding, so the clinician listens. The text is not changed."""
+    out = []
+    for v in views:
+        toks = v.tokens
+        for k, t in enumerate(toks):
+            if t.norm not in ("לא", "שלא") or t.ends_clause:
+                continue
+            nxt = toks[k + 1].norm if k + 1 < len(toks) else None
+            prev = toks[k - 1] if k > 0 else None
+            if nxt in HE_LO_BEFORE or (prev is not None and not prev.ends_clause and prev.norm in HE_LO_AFTER):
+                said = "שלו" if t.norm == "שלא" else "לו"
+                out.append((v.index, make_warning(
+                    v, "negation", "warning", (k,),
+                    f"'{t.norm}' here is unusual Hebrew: it may be '{said}' (to him / his), which sounds the same. "
+                    "A wrong negation changes the meaning. Listen and correct if needed.",
+                    {"polarity": "uncertain", "statement_type": "statement", "negation_cue": t.norm,
+                     "scope_note": f"possible homophone: '{t.norm}' / '{said}'", "reason": "hebrew_lo_homophone"},
+                    key=f"lo_homophone|{k}")))
     return out
 
 
@@ -1358,8 +1639,11 @@ def run_detectors(t: dict, cfg: GuardrailConfig, lex: Lexicon) -> list[tuple[int
              and any((o.seg, p) in bp_keyword_spans for p in o.positions)}
     found = allergy + values + detect_terms(views, occs, lex, cfg, lang, skip) + detect_answers(views, occs, lex)
     found += detect_medication_denials(views, occs, lex, cfg)
+    if lang == "he":
+        found += detect_hebrew_lo_homophone(views)
     medical_words = {(s, i) for s, w in found if w["type"] != "low_confidence" for i in _view_indices(w)}
-    return found + detect_non_speech(views) + detect_low_confidence(views, cfg, medical_words)
+    return (found + detect_non_speech(views) + detect_repetitions(views, lex) + detect_zero_duration_text(views)
+            + detect_low_confidence(views, cfg, medical_words))
 
 
 # --------------------------------------------------------------------------- #
@@ -1476,12 +1760,15 @@ def refresh_after_edit(t: dict, index: int, before: dict, *, keep_ids: frozenset
     cfg = GuardrailConfig.from_transcript(t)
     lex = Lexicon.load(cfg.lexicon_path)
     segs, changes = t["segments"], WarningChanges()
-    lo, hi = max(0, index - 3), min(len(segs), index + 4)
+    # 0.5.0: a repeated-text warning can sit up to REPEAT_LOOKBACK units after the edited one, and needs the
+    # REPEAT_LOOKBACK units before itself: refresh that far, with the usual 3-unit context on both sides.
+    first, last = max(0, index - 1), min(len(segs), index + 2 + REPEAT_LOOKBACK)
+    lo, hi = max(0, first - REPEAT_LOOKBACK - 3), min(len(segs), last + 3)
     found = run_detectors({"language": t["language"], "segments": segs[lo:hi]}, cfg, lex)
     edited_id, old_view, new_view = before["id"], tokenize(0, before), tokenize(0, segs[index])
     fresh_lists: list[tuple[dict, list, list]] = []
 
-    for i in range(max(0, index - 1), min(len(segs), index + 2)):
+    for i in range(first, last):
         seg = segs[i]
         current, kept = [w for w in seg["warnings"] if w.get("source") == SOURCE], []
         pool: dict[str, list[dict]] = {}

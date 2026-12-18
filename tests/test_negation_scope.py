@@ -221,7 +221,8 @@ class SafeExportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _, path = export_approved(s, Path(d) / "reviews")
             doc = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(doc["contract_version"], "0.2.0-provisional")
+        self.assertEqual(doc["contract_version"], "0.3.0-provisional")  # 0.3.0: content_security, experiencer
+        self.assertTrue(doc["content_security"]["untrusted_content"])
         self.assertEqual({f["inferred"]["clinically_verified"] for f in doc["confirmed_findings"]}, {False})
 
 

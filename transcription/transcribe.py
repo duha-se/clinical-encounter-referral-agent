@@ -77,6 +77,42 @@ COMPRESSION_RATIO_THRESHOLD = 2.4
 LOGPROB_THRESHOLD = -1.0
 NO_SPEECH_THRESHOLD = 0.6
 
+# Whisper sometimes ends its output with segments that carry no text, no words and no duration (seen at the
+# very end of the audio, after a temperature fallback, on CPU and MPS, beam and greedy). They break the
+# time-order check although they contain nothing. Only such a run at the END of the output is removed; an
+# empty segment between real ones, and any segment with text or words, is kept and validated as before.
+TRAILING_EMPTY_RULE = "trailing_empty_zero_duration_v1"
+ZERO_DURATION_S = 0.001
+
+
+def _is_empty_zero_duration(seg: dict) -> bool:
+    return (not (seg.get("text") or "").strip()
+            and not any((w.get("word") or "").strip() for w in seg.get("words") or [])
+            and abs(float(seg["end"]) - float(seg["start"])) <= ZERO_DURATION_S)
+
+
+def split_trailing_empty_segments(segments: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(kept, removed): removed is the maximal suffix of empty, word-less, zero-duration segments."""
+    k = len(segments)
+    while k and _is_empty_zero_duration(segments[k - 1]):
+        k -= 1
+    return segments[:k], segments[k:]
+
+
+def removed_segment_record(index: int, seg: dict) -> dict:
+    """What was dropped, so the removal can be audited against the raw output."""
+    return {
+        "index": index,
+        "start": _round(seg["start"]),
+        "end": _round(seg["end"]),
+        "text": seg.get("text") or "",
+        "avg_logprob": _round(seg.get("avg_logprob", 0.0)),
+        "no_speech_prob": _round(seg.get("no_speech_prob", 0.0)),
+        "temperature": float(seg.get("temperature", 0.0)),
+        "reason": TRAILING_EMPTY_RULE,
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Building
 # --------------------------------------------------------------------------- #
@@ -164,9 +200,10 @@ def build_transcript(result: ASRResult, encounter_id: str, *,
     """Map an ASRResult onto the transcript structure. Does not mutate result.raw."""
     raw = copy.deepcopy(result.raw)
     lang = result.language
-    segments, provenance = raw["segments"], None
+    kept, removed = split_trailing_empty_segments(raw["segments"])
+    segments, provenance = kept, None
     if check_mode(segmentation) == "sentence":
-        segments, provenance = build_units(raw["segments"], lang.code, result.audio.duration_seconds)
+        segments, provenance = build_units(kept, lang.code, result.audio.duration_seconds)
     lang_source = "explicit" if lang.mode == "explicit" else "recording_detection"
     transcript = {
         "schema_version": SCHEMA_VERSION,
@@ -210,6 +247,8 @@ def build_transcript(result: ASRResult, encounter_id: str, *,
                 "rtf": round(result.rtf, 4),
             },
             "raw_text": raw["text"],
+            **({"removed_segments": [removed_segment_record(len(kept) + i, seg) for i, seg in enumerate(removed)]}
+               if removed else {}),
         },
         "segments": [build_segment(i, s, lang.code, lang_source)
                      for i, s in enumerate(segments)],
@@ -227,10 +266,14 @@ def build_transcript(result: ASRResult, encounter_id: str, *,
 def save_transcript(t: dict, path: str | Path, *, overwrite: bool = False) -> Path:
     validate_transcript(t)
     p = Path(path)
-    if p.exists() and not overwrite:
+    if (p.exists() or p.is_symlink()) and not overwrite:
         raise FileExistsError(f"Refusing to overwrite existing transcript: {p}")
+    if p.is_symlink():
+        raise FileExistsError(f"Refusing to write through a symbolic link: {p}")
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(t, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Security audit (2026-12-18): exclusive create unless overwriting was asked for (no race with the check)
+    with open(p, "w" if overwrite else "x", encoding="utf-8") as f:
+        f.write(json.dumps(t, ensure_ascii=False, indent=2))
     return p
 
 

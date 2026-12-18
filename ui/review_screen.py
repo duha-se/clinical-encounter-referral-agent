@@ -31,7 +31,9 @@ WS_KEY = "review_ws"
 SOURCE_OF = {"record": "microphone", "upload": "upload", "demo": "demo"}
 UPLOAD_TYPES = list(UPLOAD_EXTENSIONS)  # the backend list: the two can not drift apart
 _MD_ESCAPE = re.compile(r"([\\`*_{}\[\]()#+\-.!|<>~$:=&])")
-EMBED_LIMIT = 10 * 1024 * 1024  # larger recordings use Streamlit's player (see `player`)
+# Security audit (2026-12-18): 32 MB so that every processed recording (600 s x 16 kHz x 16 bit = 19.2 MB) stays
+# inside the page; only originals above this (uploads up to 200 MB) still use Streamlit's /media/ player.
+EMBED_LIMIT = 32 * 1024 * 1024
 MIME = ((b"RIFF", "audio/wav"), (b"fLaC", "audio/flac"), (b"OggS", "audio/ogg"), (b"\x1aE\xdf\xa3", "audio/webm"),
         (b"ID3", "audio/mpeg"), (b"\xff", "audio/mpeg"))
 MARK = {  # highlight kind -> Streamlit Markdown colour directive
@@ -451,11 +453,11 @@ class _Screen:
                 if sugg:
                     try:
                         target, repl = self.ws.session.suggestion_replacement(seg["id"], w["id"], 0)
-                        st.markdown(T("suggestion", old=target, new=repl))
+                        st.markdown(T("suggestion", old=md(target), new=md(repl)))  # transcript text: escaped
                     except Exception:
                         sugg = []
                 cols = st.columns(2)
-                if kind == "no_voice":
+                if kind in ("no_voice", "repeat", "no_time"):
                     cols[0].button(T("not_speech"), key=f"rv_nospeech_{w['id']}", type="primary",
                                    on_click=self.on_non_speech, args=(seg["id"],), use_container_width=True)
                     cols[1].button(T("i_hear_it"), key=f"rv_keep_{w['id']}", on_click=self.on_keep,

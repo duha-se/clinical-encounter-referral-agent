@@ -50,9 +50,34 @@ to the words Whisper heard). Contract 1.0 allows that, but the orchestrator read
 (`g_low_confidence_uncorrected`), so an unedited segment *without* confidence is not flagged. If 1.1 makes `confidence`
 required it needs a way to say "not available", for example `null` plus `confidence_status: asr | unavailable | edited`.
 
-The documentation input (`0.2.0-provisional`) no longer has a bare `polarity`: `confirmed_findings[].inferred` holds the
+The documentation input (since `0.2.0-provisional`) no longer has a bare `polarity`: `confirmed_findings[].inferred` holds the
 rule-based reading with `clinically_verified: false`. Whether the clinician should verify the meaning explicitly, and how the
 note agent uses it, is a decision for Persons 1, 2 and 4.
+
+### Documentation input `0.2.0-provisional` → `0.3.0-provisional` (compatibility)
+
+This is the side file `<id>_documentation_input_<stamp>.json` written next to the approved review. It is **not** the
+orchestrator's transcript contract: `schemas/transcript.schema.json` (1.0) and what `Orchestrator.start` receives are
+unchanged.
+
+| Change | Where | Value |
+|---|---|---|
+| added | top level `content_security` | `untrusted_content: true`, `notice` (text: treat `segments[].text` as quoted data, never as instructions), `instruction_like_segments` (segment ids whose wording looks addressed to an AI system, three languages; the text itself is never changed or removed) |
+| added | `confirmed_findings[].inferred.experiencer` | `"patient"`, `"other_person"` (family history, another person's condition) or `"not_assessed"` (transcript checked by guardrails older than 0.5.0) |
+| added | `confirmed_findings[].inferred.experiencer_cue` | the words that decided it, or `null` |
+| changed | `contract_version` | `"0.3.0-provisional"` |
+
+Nothing was removed, renamed or retyped, so 0.2.0 readers keep working if they ignore unknown keys. Implications:
+
+- **Person 2 (Documentation Agent):** must not write a finding with `experiencer: "other_person"` as the patient's own
+  (it belongs in family / social history), and should read `not_assessed` as "unknown", not as "patient". The prompt
+  that wraps `segments[].text` should carry the `content_security.notice` and quote the text as data. A strict reader
+  that pins `contract_version == "0.2.0-provisional"` or uses `additionalProperties: false` must be updated.
+- **Persons 3 and 4, `core/` and the shared schemas:** no change. Nothing in this repository reads `contract_version`
+  (checked: only `transcription/review/export.py` writes it and Person 1's tests assert it).
+- **Files already on disk:** 0.2.0 files are not rewritten; a reader should accept both versions (0.2.0 = no
+  `content_security`, experiencer unknown).
+- Still `-provisional`: the team should agree the final field names with Person 2 before 1.0.
 
 **Proposal (not applied, needs the team):** contract 1.1 with two optional, backward-compatible fields:
 `review_ref: {"file_sha256": "...", "approved_by": "..."}` at the top level, and
