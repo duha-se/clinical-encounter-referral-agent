@@ -26,6 +26,7 @@ from core import demo_modules  # noqa: E402
 from core.audit_log import AuditLog  # noqa: E402
 from core.demo_flow import STEPS, DemoRun  # noqa: E402
 from core.orchestrator import Encounter, Orchestrator, OrchestratorConfig, State  # noqa: E402
+from services_guide.referral import build_referral  # noqa: E402
 
 DOCTOR, EID = "dr_eval", "eval_visit"
 BEGIN, END = "<!-- BEGIN P4 EVALUATION -->", "<!-- END P4 EVALUATION -->"
@@ -261,7 +262,7 @@ def invariants_hold(env: Env) -> bool:
 def timing(runs: int) -> dict[str, Any]:
     """Time scripted visits. If the scripted visit cannot complete (a safety rule is broken), report that instead of looping."""
     with tempfile.TemporaryDirectory() as tmp:
-        env = make(Path(tmp))
+        env = make(Path(tmp), referrals=build_referral)  # the demo's last step is blocked on purpose with the real module
         samples = []
         for _ in range(runs):
             run = DemoRun(env.orch, DOCTOR)

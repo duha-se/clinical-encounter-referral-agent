@@ -1,8 +1,10 @@
 """A scripted walk-through of one visit (Person 4): for demos, and as a reference for the real screens.
 
 It drives the real orchestrator with whatever modules are wired (meant for the demo modules, which return a
-low-confidence sentence and a pending suggestion on purpose). Two steps are *supposed* to be blocked, to show
-the safety checks. A step that does not behave as expected does not advance, so the screen shows what went wrong.
+low-confidence sentence and a pending suggestion on purpose). Three steps are *supposed* to be blocked, to show
+the safety checks. The last one shows that the doctor, not the script, chooses the service and answers the Form 17
+question: the referral itself is made on the Referral page.
+A step that does not behave as expected does not advance, so the screen shows what went wrong.
 """
 from __future__ import annotations
 
@@ -32,7 +34,7 @@ STEPS = (
     DemoStep("redraft_note", True),
     DemoStep("review_suggestion", True),
     DemoStep("approve_note", True),
-    DemoStep("issue_referral", True),
+    DemoStep("issue_referral", False),
 )
 
 
@@ -124,4 +126,5 @@ class DemoRun:
         return self._orch.decide_note(self.encounter, "approved", self.doctor_id)
 
     def _issue_referral(self) -> StepResult:
-        return self._orch.refer(self.encounter)
+        # No service and no Form 17 answer: the doctor chooses them on the Referral page, so this is blocked on purpose.
+        return self._orch.refer(self.encounter, self.doctor_id)

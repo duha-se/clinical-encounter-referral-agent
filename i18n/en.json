@@ -69,7 +69,7 @@
       "step_redraft_note": "Draft the note again from the corrected transcript",
       "step_review_suggestion": "The doctor accepts the diagnosis suggestion",
       "step_approve_note": "The doctor approves the note",
-      "step_issue_referral": "Issue the referral and the patient card"
+      "step_issue_referral": "Try to issue the referral without the doctor's choice (should be blocked: the doctor chooses the service and answers the Form 17 question on the Referral page)"
   },
   "audit": {
     "chain_ok": "Audit chain verified ({count} events).",
