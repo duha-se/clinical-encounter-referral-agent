@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "transcription"))
 sys.path.insert(0, str(ROOT))
 
 import asr_engine  # noqa: E402
+import consent  # noqa: E402
 import handoff  # noqa: E402
 import jobs  # noqa: E402
 import review_flow as rf  # noqa: E402
@@ -321,7 +322,9 @@ class ApprovalAndHandoffTests(FlowTestCase):
 
     def test_orchestrator_refuses_an_unreviewed_transcript(self):
         ws = self.transcribed()
-        result = self.orch.start(ws.encounter_id, handoff.audio_ref(ws.encounter, self.root))
+        # even with a valid consent passed to the orchestrator, the module refuses an unreviewed transcript
+        result = self.orch.start(ws.encounter_id, handoff.audio_ref(ws.encounter, self.root),
+                                 **consent.start_arguments(ws.encounter, session_key=ws.session_key))
         self.assertFalse(result.ok)
         self.assertEqual(result.reasons, ("module_failed:transcriber",))
         self.assertEqual(self.audit.events(ws.encounter_id)[-1].details["error"], "TranscriptNotApproved")
@@ -329,19 +332,20 @@ class ApprovalAndHandoffTests(FlowTestCase):
     def test_any_audio_in_the_root_without_a_review_is_refused(self):
         require("arabic_visits")
         shutil.copy(rf.DEMOS["visit_002"], self.root / "visit.wav")
-        result = self.orch.start("enc_raw", "visit.wav")
+        result = self.orch.start("enc_raw", "visit.wav", consent=True, recorded_by=ACTOR)  # consent claimed by the caller: still refused
         self.assertEqual(result.reasons, ("module_failed:transcriber",))
 
     def test_tampered_approval_or_audio_is_refused(self):
         ws, _ = self.approved()
         ref = handoff.audio_ref(ws.encounter, self.root)
-        self.assertTrue(self.orch.start(ws.encounter_id, ref).ok)  # unchanged: accepted again
+        args = consent.start_arguments(ws.encounter, session_key=ws.session_key)
+        self.assertTrue(self.orch.start(ws.encounter_id, ref, **args).ok)  # unchanged: accepted again
         approved_path, handoff_path = handoff.latest_approved(ws.encounter)
         doc = json.loads(approved_path.read_text(encoding="utf-8"))
         doc["segments"][0]["text"] = doc["segments"][0]["original_text"] = "نص آخر"
         approved_path.chmod(0o600)
         approved_path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
-        self.assertEqual(self.orch.start(ws.encounter_id, ref).reasons, ("module_failed:transcriber",))
+        self.assertEqual(self.orch.start(ws.encounter_id, ref, **args).reasons, ("module_failed:transcriber",))
         doc["segments"][0]["review"] = {"status": "unreviewed", "reviewed_by": None, "reviewed_at": None}
         approved_path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         h = json.loads(handoff_path.read_text(encoding="utf-8"))
@@ -355,17 +359,53 @@ class ApprovalAndHandoffTests(FlowTestCase):
         ws, _ = self.approved()
         with open(ws.encounter.processed_audio, "ab") as f:
             f.write(b"\0\0")
-        result = self.orch.start(ws.encounter_id, handoff.audio_ref(ws.encounter, self.root))
+        result = self.orch.start(ws.encounter_id, handoff.audio_ref(ws.encounter, self.root),
+                                 **consent.start_arguments(ws.encounter, session_key=ws.session_key))
         self.assertEqual(result.reasons, ("module_failed:transcriber",))
 
     def test_full_team_flow_after_handoff(self):
         ws, result = self.approved()
         enc = result.encounter
         self.assertTrue(self.orch.draft_note(enc).ok)
+        blocked = self.orch.decide_note(enc, "approved", ACTOR)  # contract v1.1: suggestions need a decision first
+        self.assertEqual(blocked.reasons, ("suggestions_unreviewed",))
+        for section in enc.note["sections"]:
+            for st in section["statements"]:
+                if st["kind"] == "suggestion":
+                    self.assertTrue(self.orch.review_suggestion(enc, st["id"], "accepted", ACTOR).ok)
         decision = self.orch.decide_note(enc, "approved", ACTOR)
         self.assertTrue(decision.ok, decision.reasons)
         self.assertTrue(self.orch.refer(enc).ok)
         self.assertIs(enc.state, State.REFERRAL_READY)
+
+    def test_handoff_passes_the_verified_consent_to_the_orchestrator(self):
+        ws, result = self.approved()
+        record = consent.require(ws.encounter, session_key=ws.session_key)
+        started = [e for e in self.audit.events(ws.encounter_id) if e.stage == "orchestrator" and e.event_type == "consent_recorded"]
+        self.assertEqual([e.actor for e in started], [record["recorded_by"]])  # the clinician who confirmed the consent
+        self.assertEqual(record["recorded_by"], ACTOR)
+
+    def test_no_valid_consent_never_reaches_the_orchestrator(self):
+        for case in ("withdrawn", "other_session", "malformed_recorder"):
+            with self.subTest(case):
+                ws = self.transcribed()
+                review_everything(self.flow, ws)
+                spy = mock.Mock()
+                self.flow.orchestrator = spy
+                if case == "withdrawn":
+                    self.flow.withdraw_consent(ws, ACTOR)
+                elif case == "other_session":
+                    ws.session_key = "f" * 32
+                else:
+                    record = consent.read(ws.encounter)
+                    record["recorded_by"] = "x"  # too short for a clinician label
+                    consent._write(ws.encounter, record)
+                fb, result = self.flow.hand_off(ws)
+                self.assertEqual(fb.level, "error")
+                self.assertIn(fb.code, ("consent_withdrawn", "consent_mismatch", "consent_required"))
+                self.assertIsNone(result)
+                spy.start.assert_not_called()
+                self.flow.orchestrator = self.orch
 
     def test_failed_handoff_is_shown_and_can_be_retried(self):
         ws = self.transcribed()

@@ -62,6 +62,10 @@ class RecordTests(unittest.TestCase):
         self.assertNotIn(KEY, consent.path_of(self.enc).read_text())  # only a hash of the session key
         self.assertEqual(consent.path_of(self.enc).stat().st_mode & 0o077, 0)
         self.assertEqual(consent.start_arguments(self.enc), {"consent": True, "recorded_by": "dr_a"})
+        self.assertEqual(consent.start_arguments(self.enc, session_key=KEY), {"consent": True, "recorded_by": "dr_a"})
+        with self.assertRaises(ConsentError) as ctx:
+            consent.start_arguments(self.enc, session_key="another session")
+        self.assertEqual(ctx.exception.code, "consent_mismatch")
 
     def test_bound_to_encounter_session_and_source(self):
         self.grant()
@@ -299,7 +303,8 @@ class WorkflowTests(FlowTestCase):
         ref = handoff.audio_ref(ws.encounter, self.root)
         self.assertEqual(self.flow.withdraw_consent(ws, ACTOR).code, "consent_withdrawn")
         self.assertTrue(self.audit.events(ws.encounter_id)[-1].details["already_handed_off"])
-        self.assertEqual(self.orch.start(ws.encounter_id, ref).reasons, ("module_failed:transcriber",))
+        # a caller that still claims consent after the withdrawal: the module refuses on its own
+        self.assertEqual(self.orch.start(ws.encounter_id, ref, consent=True, recorded_by=ACTOR).reasons, ("module_failed:transcriber",))
         ctx = mock.Mock(encounter_id=ws.encounter_id, transcript=result.encounter.transcript)
         self.assertEqual(len(transcript_review_guardrail(ctx)), 1)  # would block the rest, once it is registered
         self.assertTrue(ws.encounter.original_audio().is_file() and handoff.latest_approved(ws.encounter)[0].is_file())

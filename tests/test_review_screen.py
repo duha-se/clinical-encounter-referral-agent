@@ -52,7 +52,11 @@ class ReviewScreenTests(unittest.TestCase):
         from streamlit.testing.v1 import AppTest
         import streamlit as st
         st.cache_resource.clear()
-        return AppTest.from_file(str(APP), default_timeout=60)
+        at = AppTest.from_file(str(APP), default_timeout=60)
+        # Team layout v1.1: with RAFIQ_DEMO=1 (still needed: no referral module yet) the default page without an
+        # encounter is the scripted demo page; the transcript page is chosen explicitly, as a user does.
+        at.session_state["page"] = "transcript"
+        return at
 
     def ws(self, at) -> rf.ReviewWorkspace:
         return at.session_state["review_ws"]
@@ -100,7 +104,7 @@ class ReviewScreenTests(unittest.TestCase):
         at.text_input(key="doctor_input").input("dr_screen").run()
         self.start_demo(at)
         self.until_review(at)
-        self.assertEqual(at.radio[0].options, [Translator("ar").t(f"nav.{p}") for p in ("transcript", "audit")])
+        self.assertEqual(at.radio[0].options, [Translator("ar").t(f"nav.{p}") for p in ("transcript", "audit", "demo")])
         players = [h.proto.body for h in at.get("html") if "<audio" in h.proto.body]
         self.assertGreaterEqual(len(players), 2)  # segment player and full recording ...
         self.assertTrue(all('src="data:audio/wav;base64,' in p for p in players))

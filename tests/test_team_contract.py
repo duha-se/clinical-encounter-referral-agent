@@ -169,7 +169,7 @@ class EntryPointTests(unittest.TestCase):
                                 referral_service=mock_referral_service, audit=audit,
                                 config=OrchestratorConfig(audio_root=SAMPLE_AUDIO))
             t0 = time.perf_counter()
-            result = orch.start("enc_v2", "visit_002/full_visit.wav")
+            result = orch.start("enc_v2", "visit_002/full_visit.wav", consent=True, recorded_by="dr_test")
             self.assertLess(time.perf_counter() - t0, 5.0)
             self.assertFalse(result.ok)
             self.assertEqual(result.reasons, ("module_failed:transcriber",))

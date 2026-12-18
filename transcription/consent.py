@@ -155,10 +155,17 @@ def audit_details(record: dict) -> dict:
             "patient_identity_verified": False}
 
 
-def start_arguments(encounter: Encounter) -> dict:
-    """Prepared for the planned `Orchestrator.start(..., consent=True, recorded_by=...)`. Not used yet:
-    the shared interface does not have these parameters. Raises ConsentError without a valid consent."""
-    return {"consent": True, "recorded_by": require(encounter)["recorded_by"]}
+def start_arguments(encounter: Encounter, *, session_key: str | None = None) -> dict:
+    """Arguments for `Orchestrator.start(..., consent=True, recorded_by=...)` (team contract v1.1).
+
+    `consent` is True only because a valid record exists right now (granted, current notice, not withdrawn, and of
+    this session when `session_key` is given); otherwise ConsentError is raised and nothing may be started.
+    `recorded_by` is the clinician who confirmed that consent, re-checked against the label format."""
+    record = require(encounter, session_key=session_key)
+    recorded_by = record.get("recorded_by")
+    if not isinstance(recorded_by, str) or not RECORDER_RE.fullmatch(recorded_by):
+        raise ConsentError("consent_required")
+    return {"consent": True, "recorded_by": recorded_by}
 
 
 def require_for_audio(path: str | Path) -> None:

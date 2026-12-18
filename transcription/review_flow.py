@@ -600,9 +600,13 @@ class ReviewFlow:
         return self.hand_off(ws)
 
     def hand_off(self, ws: ReviewWorkspace) -> tuple[Feedback, Any]:
-        if (problem := self.consent_problem(ws)):
-            return Feedback("error", problem), None
-        result = self.orchestrator.start(ws.encounter_id, audio_ref(ws.encounter, self.root))
+        # Team contract v1.1: start() needs consent=True and recorded_by. Both come from this encounter's consent
+        # record, verified now for this session; without a valid record the orchestrator is never called.
+        try:
+            args = consent.start_arguments(ws.encounter, session_key=ws.session_key)
+        except consent.ConsentError as exc:
+            return Feedback("error", exc.code), None
+        result = self.orchestrator.start(ws.encounter_id, audio_ref(ws.encounter, self.root), **args)
         if result.ok:
             ws.phase, ws.handoff_reasons = "handed_off", ()
             return Feedback("success", "handed_off"), result
