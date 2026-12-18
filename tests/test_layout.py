@@ -271,12 +271,21 @@ class WiringTests(OrchestratorTestCase):
         self.assertTrue(orch.decide_note(enc, "approved", self.dr).ok)
         self.assertTrue(orch.refer(enc).ok)
 
+    @staticmethod
+    def _no_modules():
+        """Simulate missing modules (as in test_env_flag_controls_demo): the real ones may already exist."""
+        def missing(name):
+            raise ModuleNotFoundError(name, name=name)
+
+        return mock.patch.object(wiring, "importlib", mock.Mock(import_module=missing))
+
     def test_missing_modules_fail_loudly_without_demo(self):
-        with self.assertRaises(wiring.WiringError):
+        with self._no_modules(), self.assertRaises(wiring.WiringError):
             wiring.load_modules(demo=False)
 
     def test_missing_modules_fall_back_with_demo(self):
-        modules = wiring.load_modules(demo=True)
+        with self._no_modules():
+            modules = wiring.load_modules(demo=True)
         self.assertIs(modules.transcriber, demo_modules.demo_transcribe)
 
     def test_present_module_is_used_and_contract_enforced(self):
