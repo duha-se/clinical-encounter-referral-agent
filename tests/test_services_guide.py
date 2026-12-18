@@ -2058,5 +2058,99 @@ class KneeServicesTests(ReferralAgentTestCase):
                     self.assertEqual(check_before_confirmation(selection, note), [])
 
 
+
+# --------------------------------------------------------------------------
+# referral.schema.json v1.2 (owned by Person 3)
+# --------------------------------------------------------------------------
+class ReferralSchemaV12Tests(unittest.TestCase):
+    """v1.2 only loosens four things and adds two optional fields; every other rule is unchanged."""
+
+    @staticmethod
+    def doc(handoff_type: int = 1) -> dict:
+        from tests.fixtures import valid_referral
+        return valid_referral(handoff_type)
+
+    @staticmethod
+    def issues(doc: dict) -> list:
+        from core.validate_schemas import validate
+        return validate("referral", doc)
+
+    def test_the_team_fixture_is_valid_v12(self):
+        doc = self.doc()
+        self.assertEqual(doc["schema_version"], "1.2")
+        self.assertEqual(self.issues(doc), [])
+
+    def test_the_old_version_is_refused(self):
+        self.assertTrue(self.issues(dict(self.doc(), schema_version="1.1")))
+
+    def test_exempt_may_be_unknown(self):
+        for value in (True, False, None):
+            with self.subTest(value=value):
+                doc = self.doc()
+                doc["copay"] = {"amount": None, "currency": "ILS", "exempt": value}
+                self.assertEqual(self.issues(doc), [])
+        for value in ("yes", 0, 1, []):
+            with self.subTest(refused=value):
+                doc = self.doc()
+                doc["copay"]["exempt"] = value
+                self.assertTrue(self.issues(doc))
+
+    def test_a_location_may_have_no_languages(self):
+        doc = self.doc()
+        doc["service"]["locations"] = [{"name": "عند السكرتيرة", "languages": []}]
+        self.assertEqual(self.issues(doc), [])
+        for bad in ([{"name": "x", "languages": ["ar", "ar"]}], [{"name": "x", "languages": ["fr"]}],
+                    [{"name": "x"}], [{"name": " ", "languages": []}], []):
+            with self.subTest(bad=bad):
+                doc = self.doc()
+                doc["service"]["locations"] = bad
+                self.assertTrue(self.issues(doc))
+
+    def test_next_step_is_optional_and_restricted(self):
+        self.assertNotIn("next_step", self.doc())
+        for value in ("secretary", "referral_ready"):
+            with self.subTest(value=value):
+                self.assertEqual(self.issues(dict(self.doc(), next_step=value)), [])
+        for value in ("", "done", None, 1, True):
+            with self.subTest(refused=value):
+                self.assertTrue(self.issues(dict(self.doc(), next_step=value)))
+
+    def test_code_verification_status_is_optional_and_restricted(self):
+        for value in ("verified", "unverified", "illustrative"):
+            with self.subTest(value=value):
+                doc = self.doc()
+                doc["service"]["codes"][0]["verification_status"] = value
+                self.assertEqual(self.issues(doc), [])
+        for value in ("maybe", "UNVERIFIED", None, True):
+            with self.subTest(refused=value):
+                doc = self.doc()
+                doc["service"]["codes"][0]["verification_status"] = value
+                self.assertTrue(self.issues(doc))
+
+    def test_unchanged_rules_still_hold(self):
+        def broken(mutate, handoff_type=1):
+            doc = self.doc(handoff_type)
+            mutate(doc)
+            return doc
+        cases = {
+            "unknown field": broken(lambda d: d.update(extra=1)),
+            "unknown field in a code": broken(lambda d: d["service"]["codes"][0].update(source_url="https://x.org")),
+            "no codes": broken(lambda d: d["service"].update(codes=[])),
+            "negative amount": broken(lambda d: d["copay"].update(amount=-1)),
+            "needs_form17 not boolean": broken(lambda d: d.update(needs_form17=None)),
+            "handoff 3 without required_actions": broken(lambda d: d.pop("required_actions"), 3),
+            "handoff 2 without booking_contact": broken(lambda d: d.pop("booking_contact"), 2),
+            "empty what_to_bring": broken(lambda d: d["patient_card"].update(what_to_bring=[])),
+            "missing patient card": broken(lambda d: d.pop("patient_card")),
+            "uppercase authority": broken(lambda d: d["service"]["codes"][0].update(authority="MOH")),
+        }
+        for label, doc in cases.items():
+            with self.subTest(label):
+                self.assertTrue(self.issues(doc))
+        doc = self.doc()
+        doc["service"]["codes"].append(dict(doc["service"]["codes"][0]))
+        self.assertEqual([i.message for i in self.issues(doc)], ["duplicate authority"])
+
+
 if __name__ == "__main__":
     unittest.main()

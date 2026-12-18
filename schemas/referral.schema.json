@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://rafiq.local/schemas/referral.schema.json",
-  "$comment": "v1.1. Patterns end with (?![\\s\\S]) instead of $ so a trailing newline can never match; digits use [0-9] so non-ASCII digits are rejected.",
+  "$comment": "v1.2. Patterns end with (?![\\s\\S]) instead of $ so a trailing newline can never match; digits use [0-9] so non-ASCII digits are rejected.",
   "title": "Referral",
   "description": "Service lookup, coverage, support and patient card for one referral (Person 3 output).",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "encounter_id", "doctor_approved", "service", "needs_form17", "copay", "handoff_type", "support", "patient_card"],
   "properties": {
-    "schema_version": {"const": "1.1"},
+    "schema_version": {"const": "1.2"},
     "encounter_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])"},
     "doctor_approved": {"type": "boolean"},
     "service": {
@@ -37,7 +37,8 @@
             "required": ["authority", "code"],
             "properties": {
               "authority": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}(?![\\s\\S])"},
-              "code": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,32}(?![\\s\\S])"}
+              "code": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,32}(?![\\s\\S])"},
+              "verification_status": {"enum": ["verified", "unverified", "illustrative"]}
             }
           }
         },
@@ -51,7 +52,7 @@
             "required": ["name", "languages"],
             "properties": {
               "name": {"type": "string", "maxLength": 200, "pattern": "\\S"},
-              "languages": {"type": "array", "minItems": 1, "maxItems": 3, "uniqueItems": true, "items": {"enum": ["ar", "en", "he"]}}
+              "languages": {"type": "array", "minItems": 0, "maxItems": 3, "uniqueItems": true, "items": {"enum": ["ar", "en", "he"]}}
             }
           }
         }
@@ -65,7 +66,7 @@
       "properties": {
         "amount": {"type": ["number", "null"], "minimum": 0},
         "currency": {"const": "ILS"},
-        "exempt": {"type": "boolean"}
+        "exempt": {"type": ["boolean", "null"]}
       }
     },
     "support": {
@@ -83,6 +84,7 @@
       }
     },
     "handoff_type": {"enum": [1, 2, 3]},
+    "next_step": {"enum": ["secretary", "referral_ready"]},
     "booking_contact": {
       "type": "object",
       "additionalProperties": false,
