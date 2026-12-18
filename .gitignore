@@ -225,3 +225,15 @@ __marimo__/
 # macOS
 .DS_Store
 **/.DS_Store
+
+# --- Transcription module (Person 1) ---
+# Encounters recorded or uploaded in the transcription app: audio, transcripts and review exports.
+data/encounters/
+# Encounters created by the Streamlit transcript screen live inside the orchestrator's audio root.
+data/sample_audio/encounters/
+# Review drafts, approved transcripts and hand-off files written next to stored transcripts.
+data/transcripts/*/reviews/
+# Whisper model weights (downloaded to ~/.cache/whisper by default); never commit them.
+*.pt
+# Extra local virtual environments (.venv itself is already ignored above).
+.venv-*/
