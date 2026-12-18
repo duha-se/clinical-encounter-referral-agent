@@ -196,8 +196,22 @@ def summary(session: ReviewSession) -> dict:
     }
 
 
+def speaker_needs_decision(seg: dict) -> bool:
+    """A unit whose speaker must be chosen one by one (not covered by a decision about a whole voice)."""
+    sp = seg.get("speaker")
+    return bool(sp) and bool(seg["text"].strip()) and sp["status"] not in ("confirmed", "corrected", "proposed")
+
+
+def voices_to_decide(session: Any) -> list[dict]:
+    """Detected voices that still have automatically attributed units without the clinician's decision."""
+    speakers = (session.transcript.get("speakers") or {}) if session else {}
+    open_ids = {s["speaker"]["cluster"] for s in session.segments if s.get("speaker") and s["text"].strip()
+                and s["speaker"]["status"] == "proposed"} if session else set()
+    return [c for c in speakers.get("clusters", []) if c["id"] in open_ids]
+
+
 def needs_attention(seg: dict) -> bool:
-    return seg["review"]["status"] != "reviewed" or bool(open_required(seg))
+    return seg["review"]["status"] != "reviewed" or bool(open_required(seg)) or speaker_needs_decision(seg)
 
 
 # --------------------------------------------------------------------------- #
@@ -505,6 +519,28 @@ class ReviewFlow:
                          lambda: s.confirm_warning(segment_id, warning_id, actor),
                          self._warning_details(w, "confirmed"), segment_id)
 
+    # ------------------------------------------------------------- speakers
+    def set_speaker_role(self, ws: ReviewWorkspace, cluster_id: str, role: str, actor: str) -> Feedback | None:
+        """The clinician says who a detected voice is (applies to its confidently attributed units)."""
+        s = ws.session
+        if s is None:
+            return Feedback("warning", "read_only")
+        changed: list[int] = []
+        cluster = next((c for c in (s.transcript.get("speakers") or {}).get("clusters", []) if c["id"] == cluster_id), {})
+        return self._act(ws, actor, "transcript_speaker_role_set",
+                         lambda: changed.append(s.set_speaker_role(cluster_id, role, actor)),
+                         lambda: {"cluster": cluster_id, "role": role, "proposed_role": cluster.get("proposed_role"),
+                                  "segments": changed[0] if changed else 0}, None)
+
+    def set_segment_speaker(self, ws: ReviewWorkspace, segment_id: str, role: str, actor: str) -> Feedback | None:
+        s = ws.session
+        if s is None:
+            return Feedback("warning", "read_only")
+        before = (s.segment(segment_id).get("speaker") or {}).get("status")
+        return self._act(ws, actor, "transcript_segment_speaker_set",
+                         lambda: s.set_segment_speaker(segment_id, role, actor),
+                         lambda: {"segment_id": segment_id, "role": role, "status_before": before}, segment_id)
+
     def mark_non_speech(self, ws: ReviewWorkspace, segment_id: str, actor: str) -> Feedback | None:
         s = ws.session
         ws.drafts.pop(segment_id, None)
@@ -556,6 +592,9 @@ class ReviewFlow:
             out.append(("unreviewed", {"n": info["total"] - info["reviewed"]}))
         if info["open_required"]:
             out.append(("open_required", {"n": info["open_required"]}))
+        speakers = ws.session.speaker_progress()
+        if speakers["unverified"]:
+            out.append(("speakers_unverified", {"n": speakers["unverified"]}))
         if draft_pending or ws.pending_drafts():
             out.append(("save_edit_first", {}))
         return out

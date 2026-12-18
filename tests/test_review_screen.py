@@ -121,13 +121,18 @@ class ReviewScreenTests(unittest.TestCase):
             seg = ws.segment
             for w in rf.open_required(seg):
                 at.button(key=f"rv_keep_{w['id']}").click().run()
+            if seg.get("speaker") and seg["text"].strip():  # the speaker card: choose, then save the speaker
+                at.session_state[f"rv_spk_{ws.encounter_id}_{seg['id']}"] = "unknown"
+                at.button(key=f"rv_spkset_{seg['id']}").click().run()
+                self.assertIn(ws.segment["speaker"]["status"], ("confirmed", "corrected"))
             at.checkbox(key=f"rv_ok_{ws.encounter_id}_{seg['id']}").check().run()
             at.button(key="rv_save").click().run()
             self.assertFalse(at.exception, at.exception)
             if ws.view == "summary":
                 break
         self.assertEqual(rf.summary(ws.session)["reviewed"], len(ws.session.segments))  # every unit was reviewed
-        self.assertEqual(len(ws.session.segments), 20)
+        splits = ws.session.transcript["speakers"]["diarization"].get("segments_split_at_speaker_change", 0)
+        self.assertEqual(len(ws.session.segments), 20 + splits)  # units split where the voice changes
         self.assertIsNone(at.session_state["encounter"])
         at.button(key="rv_approve").click().run()  # attestation not ticked
         self.assertIsNone(at.session_state["encounter"])

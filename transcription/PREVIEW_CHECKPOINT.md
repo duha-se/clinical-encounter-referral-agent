@@ -99,3 +99,23 @@ collapsed sidebar at width 0 with 12-18 visible elements over the page in ar/he)
    - P3 referral module is not on `main`: the app needs `RAFIQ_DEMO=1` (referral stub only).
 6. Never push `integration/preview`, never modify `main`. Anything for the real branch must be re-applied on
    `feature/transcription-integration` (Person 1 files) or proposed to Duha (`ui/layout.py`), after the user's approval.
+
+## 4. Update: automatic speaker identification (2026-12-18, done on integration/preview)
+
+Full report (Arabic): `transcription/SPEAKER_IDENTIFICATION_REPORT_AR.md`. Code: `transcription/diarization.py`
+(SpeechBrain ECAPA, local, pinned hashes in `transcription/speaker_model.sha256`), pipeline stage `diarize`, review
+(Speakers view, speaker card, approval needs verified speakers, approved fingerprint covers the role), team contract
+passes only clinician-verified `speaker`. Gradio standalone UI: speaker buttons. Tests: `tests/test_diarization.py`,
+`tests/test_speaker_handoff_e2e.py` (real P2 agent), browser flow `--flow speakers` (27/27).
+
+Environment: isolated `.venv-diarization/` in this worktree (ignored by git), reusing the shared torch 2.15 read-only
+via a .pth file; speechbrain 1.1.2, torchaudio 2.11.1, scipy, soundfile installed there only; model in
+`.venv-diarization/models/`. Shared .venv unchanged. Run the app with it and the watcher off:
+`RAFIQ_DEMO=1 RAFIQ_AUDIT_DB=... .venv-diarization/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8765 --server.headless true --server.fileWatcherType none`
+
+Evidence (untracked): `transcription/results/diarization/` (`diarization_eval_sentence.json`, `timing_summary.json`,
+`e2e_*.json`), `data/sample_audio/arabic_synthetic/e2e_knee_01/` (synthetic E2E visit + stored Whisper output).
+
+Do not repeat: the evaluation (all groups), the E2E runs, the speed profiling (batch 1 vs 32), the fragment-merge
+tuning. Still open: full 10-minute pipeline timing ON AC POWER; team decision on adding speechbrain to the shared
+environment; overlap detection (pyannote 3.1 needs the user's approval: gated); feature-branch port (section 5).

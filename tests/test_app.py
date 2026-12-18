@@ -249,6 +249,10 @@ class ApprovalTests(Base):
         for i in range(len(ws.review.segments)):
             self.wf.goto(ws, i)
             self.resolve_all_required(ws)
+            seg = self.wf.segment(ws)
+            sp = seg.get("speaker")
+            if sp and seg["text"].strip():  # the clinician decides who spoke (proposal if any, else unknown)
+                self.wf.dispatch(ws, "speaker", {"value": sp["proposed_role"] if sp["status"] == "proposed" else "unknown"})
             self.wf.dispatch(ws, "save_next", {"text": self.wf.segment(ws)["text"], "checked": True})
         self.assertEqual(ws.screen, "summary")
 

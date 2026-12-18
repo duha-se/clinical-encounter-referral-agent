@@ -26,6 +26,7 @@ from transcript_validation import (  # noqa: E402
     TranscriptValidationError,
     content_sha256,
     open_blocking_warnings,
+    unverified_speakers,
     validate_transcript,
 )
 
@@ -68,6 +69,9 @@ def approval_blockers(session: ReviewSession, reviewer: str | None) -> list[str]
     except TranscriptValidationError as exc:
         blockers.append(f"Validation failed: {'; '.join(exc.problems[:3])}")
         return blockers
+    speakers = unverified_speakers(t)
+    if speakers:
+        blockers.append(f"{len(speakers)} segment(s) without a verified speaker (first: {', '.join(speakers[:3])}).")
     stale = missing_blocking_segments(t)
     if stale:
         blockers.append(f"The medical warnings are out of date for {', '.join(stale[:3])}: re-analyze and review again.")

@@ -709,6 +709,21 @@ def _details(ws, wf, seg: dict) -> str:
             f"<div><button class='rq-btn rq-small' data-view='main'>{esc(t(L, 'back_to_edit'))}</button></div></div>")
 
 
+def _speaker_row(L: str, seg: dict) -> str:
+    """Who said this unit: the automatic proposal and the clinician's decision (three buttons)."""
+    sp = seg.get("speaker")
+    if not sp or not seg["text"].strip():
+        return ""
+    verified = sp["status"] in ("confirmed", "corrected")
+    current = sp["role"] if verified else (sp["proposed_role"] if sp["status"] == "proposed" else "")
+    buttons = "".join(f"<button class='rq-btn rq-small' data-act='speaker' data-value='{r}' "
+                      f"aria-pressed='{str(verified and r == sp['role']).lower()}'>{esc(t(L, 'spk_' + r))}</button>"
+                      for r in ("doctor", "patient", "unknown"))
+    hint = t(L, "spk_ok", role=t(L, "spk_" + sp["role"])) if verified else (
+        t(L, "spk_proposed", role=t(L, "spk_" + current)) if current else t(L, "spk_check"))
+    return f"<div class='rv-spk row'><b>{esc(t(L, 'spk_label'))}</b><span>{esc(hint)}</span>{buttons}</div>"
+
+
 def render_review(ws, wf, media_url) -> str:
     L = ws.lang
     if ws.review is None:
@@ -759,7 +774,7 @@ def render_review(ws, wf, media_url) -> str:
                  f"{esc(t(L, 'n_keep'))}</button><button class='rq-btn rq-primary' data-act='new_confirm'>{esc(t(L, 'n_go'))}</button>"
                  f"</div></div></div>")
     head = (f"<div class='rv-head'><b>{esc(t(L, 'seg_pos', i=ws.index + 1, n=n))}</b><span>{fmt_ts(seg['start'])}</span>"
-            f"{status}</div>")
+            f"{status}</div>") + _speaker_row(L, seg)
     return (f"<div class='rv' dir='{direction(L)}' data-scope>{head}{player}"
             f"<div class='rv-main' style='display:contents'>{editor}{_warning_card(ws, wf, seg)}{msg}{foot}</div>"
             f"{_details(ws, wf, seg)}{modal}</div>")

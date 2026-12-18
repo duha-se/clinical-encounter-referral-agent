@@ -276,6 +276,67 @@ class ReviewSession:
                   **({"note": note} if note else {}))
         return seg
 
+    # ------------------------------------------------------------- speakers
+    SPEAKER_ROLES = ("doctor", "patient", "unknown")
+
+    def _speakers(self) -> dict:
+        sp = self.transcript.get("speakers")
+        if sp is None:
+            raise ReviewError("This transcript has no speaker data.")
+        return sp
+
+    @staticmethod
+    def _verify(sp: dict, role: str, by: str, at: str, how: str) -> None:
+        sp["role"] = role
+        sp["status"] = "confirmed" if role == sp["proposed_role"] and role != "unknown" else "corrected"
+        sp.update(verified_by=by, verified_at=at, verified_how=how)
+
+    def set_speaker_role(self, cluster_id: str, role: str, reviewer: str) -> int:
+        """The clinician decides who a detected voice is. Applies to that voice's units that were attributed with
+        confidence (status `proposed`) and have no individual decision; flagged units are never changed here."""
+        if role not in self.SPEAKER_ROLES:
+            raise ReviewError("Unknown speaker role.")
+        speakers = self._speakers()
+        cluster = next((c for c in speakers["clusters"] if c["id"] == cluster_id), None)
+        if cluster is None:
+            raise ReviewError("Unknown speaker.")
+        by = self._begin(reviewer)
+        at = self.clock()
+        cluster["role"] = role
+        cluster["role_status"] = "confirmed" if role == cluster["proposed_role"] and role != "unknown" else "corrected"
+        changed = 0
+        for seg in self.segments:
+            sp = seg.get("speaker") or {}
+            if sp.get("cluster") == cluster_id and (sp.get("status") == "proposed" or sp.get("verified_how") == "speaker"):
+                self._verify(sp, role, by, at, "speaker")
+                changed += 1
+        self._log("speaker_role_set", by, cluster=cluster_id, role=role, segments=changed,
+                  proposed=cluster["proposed_role"])
+        return changed
+
+    def set_segment_speaker(self, segment_id: str, role: str, reviewer: str) -> dict:
+        """The clinician decides who said one unit (required for mixed, uncertain, overlapping or extra-speaker units)."""
+        if role not in self.SPEAKER_ROLES:
+            raise ReviewError("Unknown speaker role.")
+        self._speakers()
+        seg = self.segment(segment_id)
+        if not seg["text"].strip():
+            raise ReviewError("This segment contains no speech.")
+        by = self._begin(reviewer)
+        sp = seg["speaker"]
+        before = sp["status"]
+        self._verify(sp, role, by, self.clock(), "segment")
+        self._log("segment_speaker_set", by, segment_id, role=role, status_before=before, proposed=sp["proposed_role"])
+        return seg
+
+    def speaker_progress(self) -> dict:
+        if "speakers" not in self.transcript:
+            return {"enabled": False, "unverified": 0, "flagged": 0}
+        spoken = [s for s in self.segments if s["text"].strip()]
+        unverified = [s for s in spoken if s["speaker"]["status"] not in ("confirmed", "corrected")]
+        return {"enabled": True, "total": len(spoken), "unverified": len(unverified),
+                "flagged": sum(1 for s in unverified if s["speaker"]["status"] != "proposed")}
+
     def confirm_warning(self, segment_id: str, warning_id: str, reviewer: str, note: str = "") -> dict:
         w = self.warning(segment_id, warning_id)
         by = self._begin(reviewer)

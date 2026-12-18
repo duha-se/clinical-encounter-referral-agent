@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Callable
 
 import consent
+import diarization
 from asr_engine import ASRError, EngineConfig, WhisperEngine
 from encounter import Encounter
 from guardrails import analyze_transcript
@@ -32,7 +33,7 @@ from speech_evidence import analyze_wav_speech, flag_segments
 from transcribe import build_transcript, save_transcript
 from transcript_validation import TranscriptValidationError, validate_transcript
 
-STAGES = ("validate", "preprocess", "transcribe", "guardrails", "validate_transcript", "prepare")
+STAGES = ("validate", "preprocess", "transcribe", "diarize", "guardrails", "validate_transcript", "prepare")
 _WHISPER_LOCK = threading.Lock()
 
 
@@ -64,12 +65,20 @@ class PipelineResult:
 
 
 Progress = Callable[[str, dict], None]
+Diarizer = Callable[[dict, Path], dict]
+
+
+def diarize_file(transcript: dict, audio: Path) -> dict:
+    """Speaker proposals from the processed recording (SpeechBrain ECAPA, local). Without the model the transcript
+    gets an `unavailable` speakers block and the clinician assigns every speaker by hand."""
+    return diarization.diarize(transcript, diarization.load_wav_samples(audio))
 
 
 def run_pipeline(encounter: Encounter, source: str | Path, *, source_kind: str, display_name: str | None = None,
                  settings: PipelineSettings = PipelineSettings(), limits: AudioLimits = DEFAULT_LIMITS,
                  progress: Progress | None = None,
-                 engine_factory: Callable[[EngineConfig], WhisperEngine] = WhisperEngine) -> PipelineResult:
+                 engine_factory: Callable[[EngineConfig], WhisperEngine] = WhisperEngine,
+                 diarizer: Diarizer = diarize_file) -> PipelineResult:
     report = progress or (lambda stage, info: None)
     encounter.update_metadata(status="processing", settings=asdict(settings), stage=None)
     stage = STAGES[0]
@@ -106,21 +115,29 @@ def run_pipeline(encounter: Encounter, source: str | Path, *, source_kind: str, 
         if transcript["audio"]["sha256"] != audio["processed"]["sha256"]:
             raise PipelineError(stage, "audio_changed", "the processed recording changed during transcription")
         flagged = flag_segments(transcript, evidence)
-        save_transcript(transcript, encounter.transcript)
         if not transcript["segments"]:  # nothing to review: stop clearly instead of opening an empty review
+            save_transcript(transcript, encounter.transcript)
             raise PipelineError(stage, "no_speech", "Whisper returned no speech segments")
 
-        stage = "guardrails"
+        stage = "diarize"
         report(stage, {"step": 4})
+        consent.require(encounter)
+        started = time.perf_counter()
+        transcript = diarizer(transcript, encounter.processed_audio)
+        diarize_seconds = time.perf_counter() - started
+        save_transcript(transcript, encounter.transcript)
+
+        stage = "guardrails"
+        report(stage, {"step": 5})
         enriched = analyze_transcript(transcript)
 
         stage = "validate_transcript"
-        report(stage, {"step": 5})
+        report(stage, {"step": 6})
         validate_transcript(enriched)
         save_transcript(enriched, encounter.transcript_with_warnings)
 
         stage = "prepare"
-        report(stage, {"step": 6})
+        report(stage, {"step": 7})
         ReviewSession.from_file(encounter.transcript_with_warnings)  # the review workspace can open it
         consent.require(encounter)
         summary = enriched["guardrails"]["summary"]
@@ -131,6 +148,11 @@ def run_pipeline(encounter: Encounter, source: str | Path, *, source_kind: str, 
             asr={"model": result.model, "device": result.device_used, "language": result.language.code,
                  "language_mode": result.language.mode, "transcribe_seconds": round(asr_seconds, 3),
                  "fallbacks": [f.to_dict() for f in result.fallbacks]},
+            speakers={"status": transcript["speakers"]["diarization"]["status"],
+                      "reason": transcript["speakers"]["diarization"].get("reason"),
+                      "seconds": round(diarize_seconds, 3),
+                      "voices": len(transcript["speakers"]["clusters"]),
+                      "roles": transcript["speakers"]["roles"]["status"]},
             guardrails=summary, audio=audio, segments_without_voice=flagged)
         report("done", {"step": len(STAGES)})
         return PipelineResult(encounter, encounter.transcript, encounter.transcript_with_warnings,

@@ -55,6 +55,12 @@ def review_everything(flow: rf.ReviewFlow, ws: rf.ReviewWorkspace, actor: str = 
             assert flow.keep_as_heard(ws, seg["id"], w["id"], actor) is None
         fb = flow.save_and_next(ws, seg["id"], seg["text"], True, actor)
         assert fb.code in ("saved", "all_reviewed"), fb
+    # and the speaker of every spoken unit is decided explicitly (the proposal if any, else "unknown")
+    for seg in ws.session.segments:
+        sp = seg.get("speaker")
+        if sp and seg["text"].strip() and sp["status"] not in ("confirmed", "corrected"):
+            role = sp["proposed_role"] if sp["status"] == "proposed" else "unknown"
+            assert flow.set_segment_speaker(ws, seg["id"], role, actor) is None
 
 
 def v2_engine(config):
@@ -298,7 +304,7 @@ class ApprovalAndHandoffTests(FlowTestCase):
         self.assertEqual(fb.code, "approval_blocked")
         self.assertIsNone(result)
         codes = [c for c, _ in self.flow.blockers(ws, ACTOR, True)]
-        self.assertEqual(codes, ["unreviewed", "open_required", "save_edit_first"])
+        self.assertEqual(codes, ["unreviewed", "open_required", "speakers_unverified", "save_edit_first"])
         self.assertNotIn("transcript_created", self.events(ws))
         review_everything(self.flow, ws)
         self.assertEqual(self.flow.approve_and_hand_off(ws, False, ACTOR, False)[0].code, "attest_required")
@@ -363,9 +369,26 @@ class ApprovalAndHandoffTests(FlowTestCase):
                                  **consent.start_arguments(ws.encounter, session_key=ws.session_key))
         self.assertEqual(result.reasons, ("module_failed:transcriber",))
 
+    def speaker_labelled(self, roles: dict[str, str]) -> object:
+        """Approve with these clinician-verified speakers (others as reviewed by review_everything)."""
+        ws = self.transcribed()
+        review_everything(self.flow, ws)
+        for sid, role in roles.items():
+            self.assertIsNone(self.flow.set_segment_speaker(ws, sid, role, ACTOR))
+        fb, result = self.flow.approve_and_hand_off(ws, True, ACTOR, False)
+        self.assertEqual(fb.code, "handed_off", (fb, result and result.reasons))
+        return result.encounter
+
+    def test_note_citing_the_other_speaker_is_blocked_by_the_team_guardrail(self):
+        # the demo note (tests.fixtures) cites segment 1 as the patient and segment 2 as the doctor
+        enc = self.speaker_labelled({"seg_0001": "doctor", "seg_0002": "patient"})
+        result = self.orch.draft_note(enc)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.reasons, ("speaker_attribution",))
+        self.assertIsNone(enc.note)
+
     def test_full_team_flow_after_handoff(self):
-        ws, result = self.approved()
-        enc = result.encounter
+        enc = self.speaker_labelled({"seg_0001": "patient", "seg_0002": "doctor"})  # as the demo note cites them
         self.assertTrue(self.orch.draft_note(enc).ok)
         blocked = self.orch.decide_note(enc, "approved", ACTOR)  # contract v1.1: suggestions need a decision first
         self.assertEqual(blocked.reasons, ("suggestions_unreviewed",))

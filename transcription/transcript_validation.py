@@ -154,8 +154,11 @@ def open_blocking_warnings(t: dict) -> list[tuple[str, dict]]:
 
 def content_sha256(t: dict) -> str:
     """Fingerprint of what an approval covers: the segments' identity, time, text and language."""
+    # The verified speaker role is part of what is approved (only where the unit has a `speaker` block, so
+    # transcripts approved before speaker identification keep their fingerprint).
     content = [t["encounter_id"], t["audio"]["sha256"],
-               [[s[k] for k in ("id", "start", "end", "text", "lang", "corrected")] for s in t["segments"]]]
+               [[s[k] for k in ("id", "start", "end", "text", "lang", "corrected")]
+                + ([s["speaker"]["role"]] if "speaker" in s else []) for s in t["segments"]]]
     return hashlib.sha256(json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -176,7 +179,18 @@ def approval_problems(t: dict) -> list[str]:
     blocking = open_blocking_warnings(t)
     if blocking:
         problems.append(f"clinician_approved with {len(blocking)} unresolved mandatory/critical warnings")
+    unverified = unverified_speakers(t)
+    if unverified:
+        problems.append(f"clinician_approved with unverified speakers: {unverified[:5]}")
     return problems
+
+
+def unverified_speakers(t: dict) -> list[str]:
+    """Spoken units whose speaker the clinician has not verified (only for transcripts with speaker data)."""
+    if "speakers" not in t:
+        return []
+    return [s["id"] for s in t["segments"] if s["text"].strip()
+            and (s.get("speaker") or {}).get("status") not in ("confirmed", "corrected")]
 
 
 def validate_transcript(t: dict) -> None:

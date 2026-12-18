@@ -419,6 +419,20 @@
         }
       }
     },
+    "speakers": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Automatic speaker identification (proposals) and the clinician's speaker-level decisions.",
+      "required": ["diarization", "clusters", "roles"],
+      "properties": {
+        "diarization": {"type": "object", "required": ["status", "version", "model"],
+          "properties": {"status": {"enum": ["ok", "unavailable"]}, "version": {"type": "string"}, "model": {"type": "string"}}},
+        "clusters": {"type": "array", "items": {"type": "object", "required": ["id", "seconds", "kind", "proposed_role", "role", "role_status"],
+          "properties": {"id": {"type": "string", "pattern": "^S[0-9]{1,2}$"}, "seconds": {"type": "number"}, "kind": {"enum": ["main", "additional"]},
+            "proposed_role": {"enum": ["doctor", "patient", "unknown"]}, "role": {"enum": ["doctor", "patient", "unknown"]}, "role_status": {"enum": ["proposed", "confirmed", "corrected"]}}}},
+        "roles": {"type": "object", "required": ["status"], "properties": {"status": {"enum": ["proposed", "roles_uncertain", "no_two_main_speakers", "manual"]}}}
+      }
+    },
     "segmentation": {
       "type": "object",
       "additionalProperties": false,
@@ -942,6 +956,36 @@
               "description": "segment_bounds: Whisper gave no usable word times; start/end are the original segment's."
             }
           }
+        },
+        "speaker": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Who said this unit (Person 1 review format). role is what the clinician verified; proposed_role/cluster come from automatic speaker identification (transcription/diarization.py) and are never final. The team contract receives `speaker` only when status is confirmed or corrected.",
+          "required": ["cluster", "role", "proposed_role", "status", "confidence", "source", "clusters"],
+          "properties": {
+            "cluster": {"type": ["string", "null"], "pattern": "^S[0-9]{1,2}$"},
+            "role": {"enum": ["doctor", "patient", "unknown"]},
+            "proposed_role": {"enum": ["doctor", "patient", "unknown"]},
+            "status": {"enum": ["proposed", "uncertain", "mixed", "possible_overlap", "additional_speaker", "unassigned", "confirmed", "corrected"]},
+            "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+            "source": {"enum": ["diarization", "none"]},
+            "clusters": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["cluster", "seconds"],
+              "properties": {"cluster": {"type": "string", "pattern": "^S[0-9]{1,2}$"}, "seconds": {"type": "number", "minimum": 0}}}},
+            "verified_by": {"type": "string"},
+            "verified_at": {"type": "string"},
+            "verified_how": {"enum": ["speaker", "segment"]}
+          },
+          "allOf": [
+            {"if": {"properties": {"status": {"enum": ["confirmed", "corrected"]}}}, "then": {"required": ["verified_by", "verified_at", "verified_how"]},
+             "else": {"properties": {"role": {"const": "unknown"}}}}
+          ]
+        },
+        "speaker_split": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "This unit was split from from_segment at a confident speaker change, before review.",
+          "required": ["from_segment", "part", "of"],
+          "properties": {"from_segment": {"type": "string"}, "part": {"type": "integer", "minimum": 1}, "of": {"type": "integer", "minimum": 2}}
         }
       },
       "if": {
@@ -976,6 +1020,7 @@
   "x-changelog": [
     "0.1.0 (Phase 1): initial provisional schema.",
     "0.1.0 additive revision (Phase 2, guardrails): optional warning fields id, start, end, text, suggestions, requires_confirmation, review_status; warning types medical_term and allergy; optional top-level 'guardrails' block. Fields become required only for warnings with source='guardrails'. Every Phase-1 document remains valid. Compatibility note: a consumer validating with a copy of the Phase-1 schema would reject enriched transcripts (additionalProperties=false) -- consumers must use this revision. schema_version is not bumped while the schema is provisional; bump to 0.2.0 when the team agrees on it.",
-    "0.1.0 additive revision (Phase 3, review): optional segment.review, segment.correction.method, warning.resolution, top-level review_log and approval. Phase-1/2 documents remain valid. NEEDS TEAM AGREEMENT: the approval block and the documentation hand-off file are provisional; 'clinician_approved' is produced by a synthetic-data prototype WITHOUT clinician authentication."
+    "0.1.0 additive revision (Phase 3, review): optional segment.review, segment.correction.method, warning.resolution, top-level review_log and approval. Phase-1/2 documents remain valid. NEEDS TEAM AGREEMENT: the approval block and the documentation hand-off file are provisional; 'clinician_approved' is produced by a synthetic-data prototype WITHOUT clinician authentication.",
+    "0.1.0 additive revision (speaker identification, 2026-12-18): optional segment.speaker, segment.speaker_split and top-level speakers. Earlier documents remain valid; the team transcript schema is unchanged (its optional `speaker` is filled only from clinician-verified roles)."
   ]
 }

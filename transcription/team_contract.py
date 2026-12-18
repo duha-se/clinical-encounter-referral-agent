@@ -29,7 +29,9 @@ confidence     ``confidence.mean_word_probability``: the mean of Whisper's word
                that the text is correct. Omitted (never guessed, never 1.0)
                when Whisper reported none, and when the clinician changed the
                text: the score belongs to the words Whisper heard
-speaker        omitted: Whisper does not identify speakers, and the
+speaker        the role the clinician verified in the review (doctor, patient
+               or unknown; automatic speaker identification only proposes).
+               Omitted when no role was verified (older transcripts); the
                orchestrator treats a missing speaker as ``unknown``
 =============  ===============================================================
 
@@ -100,6 +102,9 @@ def to_team_transcript(transcript: dict[str, Any], encounter_id: str | None = No
         conf = _confidence(seg) if text == seg["original_text"] else None
         if conf is not None:
             out["confidence"] = conf
+        sp = seg.get("speaker") or {}
+        if sp.get("status") in ("confirmed", "corrected"):  # only a role the clinician verified is passed on
+            out["speaker"] = sp["role"]
         segments.append(out)
 
     if not segments:

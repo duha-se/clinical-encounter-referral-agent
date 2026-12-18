@@ -333,6 +333,15 @@ class Workflow:
         ws.message = None
         self.goto(ws, ws.index - 1)
 
+    def speaker_action(self, ws: Workspace, role: str) -> None:
+        """The clinician decides who said the current unit (doctor / patient / unknown)."""
+        seg = self.segment(ws)
+        try:
+            ws.review.set_segment_speaker(seg["id"], role, ws.reviewer)
+            self._ok(ws, "m_speaker")
+        except (ReviewError, ValueError) as exc:
+            self._err(ws, str(exc))
+
     def warning_action(self, ws: Workspace, action: str, data: dict) -> None:
         seg = self.segment(ws)
         wid = data.get("warning", "")
@@ -499,6 +508,8 @@ class Workflow:
             self.previous(ws, text)
         elif action in ("confirm", "apply", "keep", "fixed", "dismiss"):
             self.warning_action(ws, action, data)
+        elif action == "speaker":
+            self.speaker_action(ws, data.get("value", ""))
         elif action == "warn_nav":
             self.store_draft(ws, text)
             self.warn_nav(ws, int(data.get("value", 0)))

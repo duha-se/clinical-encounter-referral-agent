@@ -33,6 +33,11 @@ DATASETS: dict[str, tuple[list[Path], str]] = {
     "english_visits": (
         [SAMPLE_AUDIO / f"visit_{i:03d}" for i in range(4, 12)],
         "PriMock57 visits visit_004-011 (CC BY 4.0); rebuild with transcription/prepare_primock.py"),
+    "e2e_knee": (
+        [SAMPLE_AUDIO / "arabic_synthetic" / "e2e_knee_01"],
+        "synthetic Arabic end-to-end visit; rebuild with transcription/prepare_knee_e2e_scenario.py, "
+        "transcription/synthesize_arabic_tts.py --scenario e2e_knee_01 and transcription/benchmark_models.py "
+        "--model turbo --device mps --visit-dir data/sample_audio/arabic_synthetic/e2e_knee_01"),
     "hebrew_scenarios": (
         [SAMPLE_AUDIO / "hebrew_synthetic" / f"scenario_0{i}" for i in range(1, 6)],
         "synthetic Hebrew scenarios (text); rebuild with transcription/prepare_hebrew_scenarios.py"),

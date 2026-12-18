@@ -761,7 +761,40 @@ async function flowNavigation() {
   }
 }
 
-const flows = { navigation: flowNavigation, sidebar: flowSidebar, consent: flowConsent, micerror: flowMicError, edit: flowEdit, demo: flowDemo, upload: flowUpload, mic: flowMic, lang: flowLang, isolation: flowIsolation };
+// Speaker identification in the review: the Speakers view (voices, samples, proposed roles, one decision per voice)
+// and the speaker card of a unit, in the real app with real Whisper and the real speaker model (the server must run
+// in the environment that has SpeechBrain). Checks decisions through the UI only.
+async function flowSpeakers() {
+  for (const lang of ["ar", "he", "en"]) {
+    const page = await openPage(`${BASE}?lang=${lang}`);
+    record(await waitFor(page, "document.querySelector('[data-testid=\"stSidebar\"] [role=\"radiogroup\"]')", 30000), `app loaded (${lang})`);
+    await navTo(page, 0);
+    await setDoctor(page);
+    await click(page, ".st-key-rv_mode button:nth-of-type(3)");
+    const { review } = await startAndWaitForReview(page, `speakers_${lang}`);
+    record(review, `${lang}: review opened after transcription and speaker identification`);
+    if (!review) continue;
+    await shot(page, `10_${lang}_segment_speaker_card`);
+    record(await page.eval("!!document.querySelector('[class*=\"st-key-rv_spkcard_\"]')"), `${lang}: the unit shows its speaker card`);
+    await click(page, ".st-key-rv_view_switch button:nth-of-type(2)");  // Speakers
+    const voices = await page.eval("[...document.querySelectorAll('[class*=\"st-key-rv_voice_S\"]')].length");
+    record(voices >= 1, `${lang}: Speakers view lists ${voices} detected voice(s)`);
+    record(await page.eval("document.querySelectorAll('[class*=\"st-key-rv_voice_S\"] audio').length") >= 1,
+      `${lang}: each voice has a sample to listen to`);
+    await shot(page, `10_${lang}_speakers_view`);
+    await audit(page, `speakers_${lang}`);
+    const ids = await page.eval("[...document.querySelectorAll('[class*=\"st-key-rv_voiceset_\"] button')].map((b) => b.closest('[class*=\"st-key-rv_voiceset_\"]').className.match(/st-key-rv_voiceset_(S\\d+)/)[1])");
+    for (const id of ids) {
+      await click(page, `.st-key-rv_voiceset_${id} button`);
+    }
+    const left = await page.eval("(document.querySelector('[data-testid=\"stMain\"]').innerText.match(/\\d+/g) || []).length");
+    await shot(page, `10_${lang}_speakers_applied`);
+    record(await page.eval("!document.querySelector('[data-testid=\"stAlertContentError\"]')"), `${lang}: voice decisions saved without error`, `${ids.length} voices, ${left} numbers on page`);
+    await page.send("Page.close").catch(() => {});
+  }
+}
+
+const flows = { speakers: flowSpeakers, navigation: flowNavigation, sidebar: flowSidebar, consent: flowConsent, micerror: flowMicError, edit: flowEdit, demo: flowDemo, upload: flowUpload, mic: flowMic, lang: flowLang, isolation: flowIsolation };
 try {
   await flows[FLOW]();
 } catch (exc) {

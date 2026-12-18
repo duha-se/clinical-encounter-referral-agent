@@ -337,7 +337,8 @@ class _Screen:
         st.session_state["rv_view_switch"] = ws.view  # set before the widget exists in this run
         head = st.columns([5, 4, 3], vertical_alignment="center")
         with head[0]:
-            views = ["segment", "transcript", "summary"]
+            views = ["segment", "speakers", "transcript", "summary"] if "speakers" in s.transcript \
+                else ["segment", "transcript", "summary"]
             st.segmented_control(T("view_label"), views, key="rv_view_switch",
                                  format_func=lambda v: T(f"view_{v}"), label_visibility="collapsed",
                                  on_change=self.on_view)
@@ -358,11 +359,13 @@ class _Screen:
             st.error(self.T("msg.handoff_failed") + " " + blocked_message(self.ctx.tr, ws.handoff_reasons))
             st.button(T("retry_handoff"), type="primary", key="rv_retry", on_click=self.on_retry)
             return
-        {"segment": self.view_segment, "transcript": self.view_transcript, "summary": self.view_summary}[ws.view]()
+        views = {"segment": self.view_segment, "transcript": self.view_transcript, "summary": self.view_summary,
+                 "speakers": self.view_speakers}
+        views.get(ws.view, self.view_segment)()
 
     def on_view(self) -> None:
         view = self.st.session_state.get("rv_view_switch")
-        if view in ("segment", "transcript", "summary"):
+        if view in ("segment", "speakers", "transcript", "summary"):
             self.ws.view = view
 
     def view_segment(self) -> None:
@@ -401,6 +404,7 @@ class _Screen:
             nav[2].button(T("save_next"), type="primary", key="rv_save",
                           on_click=self.on_save, args=(sid,), use_container_width=True)
         with side:
+            self.speaker_card(seg)
             self.warning_panel(seg, draft)
 
     def segment_audio(self, seg: dict) -> None:
@@ -474,6 +478,109 @@ class _Screen:
         if resolved:
             st.caption(T("resolved_n", n=len(resolved)))
 
+    # ------------------------------------------------------------- speakers
+    ROLES = ("doctor", "patient", "unknown")
+
+    def role_label(self, role: str) -> str:
+        return self.T(f"spk.role_{role}")
+
+    def speaker_tag(self, seg: dict) -> str:
+        sp = seg["speaker"]
+        if sp["status"] in ("confirmed", "corrected"):
+            return f":green[{self.role_label(sp['role'])}]"
+        if sp["status"] == "proposed":
+            return f":gray[{self.role_label(sp['proposed_role'])}?]" if sp["proposed_role"] != "unknown" else f":gray[{sp['cluster']}?]"
+        return f":orange[{self.T('spk.choose')}]"
+
+    def speaker_card(self, seg: dict) -> None:
+        sp = seg.get("speaker")
+        if not sp or not seg["text"].strip():
+            return
+        st, T, sid, eid = self.st, self.T, seg["id"], self.ws.encounter_id
+        with st.container(border=True, key=f"rv_spkcard_{sid}"):
+            parts = [f"**{T('spk.title')}**"]
+            if sp["cluster"]:
+                parts.append(T("spk.voice", v=sp["cluster"]))
+            if sp["proposed_role"] != "unknown":
+                parts.append(T("spk.proposed", role=self.role_label(sp["proposed_role"])))
+            st.markdown(" · ".join(parts))
+            colour = {"confirmed": "green", "corrected": "green", "proposed": "gray"}.get(sp["status"], "orange")
+            st.caption(f":{colour}[{T('spk.status_' + sp['status'], role=self.role_label(sp['role']))}]")
+            if len(sp.get("clusters") or []) > 1:
+                st.caption(T("spk.several", voices=", ".join(c["cluster"] for c in sp["clusters"])))
+            key = f"rv_spk_{eid}_{sid}"
+            current = sp["role"] if sp["status"] in ("confirmed", "corrected") else (
+                sp["proposed_role"] if sp["proposed_role"] != "unknown" else None)
+            if key not in st.session_state or st.session_state.get(key + "_for") != (sp["status"], sp["role"]):
+                st.session_state[key] = current
+                st.session_state[key + "_for"] = (sp["status"], sp["role"])
+            st.segmented_control(T("spk.who"), self.ROLES, key=key, format_func=self.role_label)
+            st.button(T("spk.set"), key=f"rv_spkset_{sid}", on_click=self.on_segment_speaker, args=(sid, key),
+                      type="primary" if rf.speaker_needs_decision(seg) else "secondary")
+
+    def view_speakers(self) -> None:
+        st, ws, T = self.st, self.ws, self.T
+        sp = ws.session.transcript["speakers"]
+        d, roles = sp["diarization"], sp["roles"]["status"]
+        if d["status"] != "ok":
+            st.info(T("spk.unavailable"))
+        elif roles == "no_two_main_speakers":
+            st.warning(T("spk.not_separated"))
+        elif roles == "roles_uncertain":
+            st.info(T("spk.roles_uncertain"))
+        st.caption(T("spk.panel_intro"))
+        self.feedback()
+        segs = ws.session.segments
+        for c in sp["clusters"]:
+            own = [s for s in segs if (s.get("speaker") or {}).get("cluster") == c["id"] and s["text"].strip()]
+            with st.container(border=True, key=f"rv_voice_{c['id']}"):
+                head = st.columns([3, 4], vertical_alignment="center")
+                head[0].markdown(f"**{T('spk.voice', v=c['id'])}** · {clock(c['seconds'])}"
+                                 + (f" · :orange[{T('spk.additional')}]" if c["kind"] == "additional" else ""))
+                e = c.get("evidence") or {}
+                head[1].caption(T("spk.evidence", q=e.get("questions", 0), d=e.get("doctor", 0), p=e.get("patient", 0))
+                                + (" · " + T("spk.proposed", role=self.role_label(c["proposed_role"]))
+                                   if c["proposed_role"] != "unknown" else ""))
+                sample = max((s for s in own if s["speaker"]["status"] in ("proposed", "confirmed", "corrected")),
+                             key=lambda s: min(s["end"] - s["start"], 8.0), default=None)
+                if sample is not None:
+                    self.segment_audio(sample)
+                    st.caption(T("spk.sample", text=md(sample["text"][:140])))
+                key = f"rv_voice_role_{ws.encounter_id}_{c['id']}"
+                if key not in st.session_state or st.session_state.get(key + "_for") != (c["role_status"], c["role"]):
+                    st.session_state[key] = c["role"] if c["role_status"] != "proposed" else (
+                        c["proposed_role"] if c["proposed_role"] != "unknown" else None)
+                    st.session_state[key + "_for"] = (c["role_status"], c["role"])
+                row = st.columns([4, 2], vertical_alignment="bottom")
+                row[0].segmented_control(T("spk.who_voice"), self.ROLES, key=key, format_func=self.role_label)
+                row[1].button(T("spk.apply_voice"), key=f"rv_voiceset_{c['id']}", on_click=self.on_voice_role,
+                              args=(c["id"], key), use_container_width=True,
+                              type="primary" if c["role_status"] == "proposed" else "secondary")
+                pending = sum(1 for s in own if s["speaker"]["status"] == "proposed")
+                flagged = sum(1 for s in own if rf.speaker_needs_decision(s))
+                st.caption(T("spk.voice_state", n=len(own), pending=pending, flagged=flagged,
+                             decided=T("spk.decided", role=self.role_label(c["role"])) if c["role_status"] != "proposed" else ""))
+        left = sum(1 for s in segs if rf.speaker_needs_decision(s))
+        if left:
+            st.warning(T("spk.left", n=left))
+            st.button(T("next_item"), key="rv_spk_next", on_click=self.on_next_item)
+
+    def on_voice_role(self, cluster_id: str, key: str) -> None:
+        role = self.st.session_state.get(key)
+        if role not in self.ROLES:
+            self.ws.feedback = rf.Feedback("warning", "choose_speaker")
+            return
+        self.ws.feedback = self.flow.set_speaker_role(self.ws, cluster_id, role, self.actor) or rf.Feedback(
+            "success", "speaker_set")
+
+    def on_segment_speaker(self, sid: str, key: str) -> None:
+        role = self.st.session_state.get(key)
+        if role not in self.ROLES:
+            self.ws.feedback = rf.Feedback("warning", "choose_speaker")
+            return
+        self.ws.feedback = self.flow.set_segment_speaker(self.ws, sid, role, self.actor) or rf.Feedback(
+            "success", "speaker_set")
+
     def legend(self) -> None:
         self.st.caption(" ".join(f":{colour}[{self.T('hl_' + kind)}]" for kind, colour in MARK.items()))
 
@@ -483,7 +590,7 @@ class _Screen:
             for i, seg in enumerate(ws.session.segments):
                 row = st.columns([2, 12, 2], vertical_alignment="center")
                 mark = "✓" if seg["review"]["status"] == "reviewed" else ("!" if rf.open_required(seg) else "·")
-                row[0].caption(f"{mark} {clock(seg['start'])}")
+                row[0].caption(f"{mark} {clock(seg['start'])}" + (f" · {self.speaker_tag(seg)}" if seg.get("speaker") else ""))
                 row[1].markdown(highlighted(seg))
                 row[2].button(T("open"), key=f"rv_open_{seg['id']}", on_click=self.flow.go, args=(ws, i))
         self.legend()
@@ -583,7 +690,9 @@ class _Screen:
         self.ws.feedback = self.flow.dismiss(self.ws, sid, wid, reason, self.actor)
 
     def on_next_item(self) -> None:
-        if self.flow.next_attention(self.ws):
+        if rf.voices_to_decide(self.ws.session):
+            self.ws.view = "speakers"
+        elif self.flow.next_attention(self.ws):
             self.ws.view = "segment"
 
     def on_approve(self) -> None:
