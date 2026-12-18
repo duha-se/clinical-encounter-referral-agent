@@ -1,0 +1,3418 @@
+{
+ "version": "0.4.0",
+ "description": "Starter medical lexicon for Rafiq transcript guardrails (Palestinian Arabic primary care, with Hebrew and English equivalents). Used for exact detection, fuzzy near-miss suggestions, negation/allergy/critical-value analysis. Matching is done on text normalized with transcription/text_normalization.py (diacritics, tatweel, punctuation removed; Alef variants unified), plus Arabic article/proclitic stripping in guardrails.py.",
+ "provenance": {
+  "author": "Person 1 (transcription module), curated manually on 2026-12-10.",
+  "sources": [
+   "General clinical knowledge of commonly prescribed chronic-care and primary-care medications, symptoms, conditions and lab tests.",
+   "Common Levantine / Palestinian Arabic spoken forms (e.g. لعيان نفس، وجع راس، مرتين باليوم، مرة بالجمعة).",
+   "Brand names commonly used in Israel/Palestine where widely known (e.g. أكامول/אקמול Acamol, أوبتالجين/אופטלגין Optalgin, فوسيد/פוסיד Fusid).",
+   "Look-alike/sound-alike pairs from widely published medication-safety lists (e.g. ISMP confused drug names) recorded as confusable_with."
+  ],
+  "not_derived_from": "Whisper misrecognitions observed in the synthetic benchmark visits (e.g. البنسليم، ميت فارمين، جثيان، كوبات حليم) are deliberately NOT included as variants; tests enforce this.",
+  "hebrew_note": "Hebrew forms are standard transliterations of drug names and common clinical words; they should be checked by a Hebrew-speaking clinician."
+ },
+ "limitations": [
+  "Not clinically validated; a starter list, not a formulary. Absence of a drug does not mean it is unimportant.",
+  "Arabic transliterations of drug names vary widely; only common spellings are listed.",
+  "Some colloquial words are ambiguous (e.g. ضغط = blood pressure / hypertension / stress; سكر = sugar / blood glucose); guardrails treat them conservatively.",
+  "Brand names are mapped to their active ingredient only when the brand is a single-ingredient product (e.g. Glucophage -> metformin). Combination products are separate entries (e.g. Augmentin is not amoxicillin).",
+  "Different medications are never merged, however similar their names; similar names are recorded as confusable_with."
+ ],
+ "categories": {
+  "medication": "Drug names (generic and single-ingredient brands).",
+  "symptom": "Patient-reported symptoms.",
+  "condition": "Chronic conditions and diagnoses.",
+  "allergen": "Non-drug allergens; only analyzed inside allergy statements.",
+  "lab_test": "Laboratory and imaging tests.",
+  "healthcare": "Health-system terms (health funds, referrals, forms, places)."
+ },
+ "entries": [
+  {
+   "id": "med_metformin",
+   "category": "medication",
+   "canonical": {
+    "ar": "ميتفورمين",
+    "en": "metformin",
+    "he": "מטפורמין"
+   },
+   "variants": {
+    "ar": [
+     "متفورمين",
+     "ميتفورمن",
+     "جلوكوفاج",
+     "غلوكوفاج"
+    ],
+    "en": [
+     "glucophage"
+    ],
+    "he": [
+     "גלוקופאג'"
+    ]
+   },
+   "confusable_with": [
+    "med_metronidazole"
+   ]
+  },
+  {
+   "id": "med_amlodipine",
+   "category": "medication",
+   "canonical": {
+    "ar": "أملوديبين",
+    "en": "amlodipine",
+    "he": "אמלודיפין"
+   },
+   "variants": {
+    "ar": [
+     "املودبين",
+     "أملودبين",
+     "نورفاسك"
+    ],
+    "en": [
+     "norvasc"
+    ],
+    "he": [
+     "נורבסק"
+    ]
+   },
+   "confusable_with": [
+    "med_amiloride"
+   ]
+  },
+  {
+   "id": "med_amiloride",
+   "category": "medication",
+   "canonical": {
+    "ar": "أميلوريد",
+    "en": "amiloride",
+    "he": "אמילוריד"
+   },
+   "variants": {
+    "ar": [
+     "اميلورايد"
+    ],
+    "en": [],
+    "he": []
+   },
+   "confusable_with": [
+    "med_amlodipine"
+   ]
+  },
+  {
+   "id": "med_atorvastatin",
+   "category": "medication",
+   "canonical": {
+    "ar": "أتورفاستاتين",
+    "en": "atorvastatin",
+    "he": "אטורבסטטין"
+   },
+   "variants": {
+    "ar": [
+     "اتورفستاتين",
+     "ليبيتور"
+    ],
+    "en": [
+     "lipitor"
+    ],
+    "he": [
+     "ליפיטור"
+    ]
+   }
+  },
+  {
+   "id": "med_simvastatin",
+   "category": "medication",
+   "canonical": {
+    "ar": "سيمفاستاتين",
+    "en": "simvastatin",
+    "he": "סימבסטטין"
+   },
+   "variants": {
+    "ar": [
+     "سمفاستاتين"
+    ],
+    "en": [
+     "zocor"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "med_aspirin",
+   "category": "medication",
+   "canonical": {
+    "ar": "أسبرين",
+    "en": "aspirin",
+    "he": "אספירין"
+   },
+   "variants": {
+    "ar": [
+     "اسبيرين",
+     "ميكروبيرين"
+    ],
+    "en": [
+     "micropirin"
+    ],
+    "he": [
+     "מיקרופירין"
+    ]
+   }
+  },
+  {
+   "id": "med_clopidogrel",
+   "category": "medication",
+   "canonical": {
+    "ar": "كلوبيدوجريل",
+    "en": "clopidogrel",
+    "he": "קלופידוגרל"
+   },
+   "variants": {
+    "ar": [
+     "كلوبيدوغريل",
+     "بلافيكس"
+    ],
+    "en": [
+     "plavix"
+    ],
+    "he": [
+     "פלביקס"
+    ]
+   }
+  },
+  {
+   "id": "med_enalapril",
+   "category": "medication",
+   "canonical": {
+    "ar": "إنالابريل",
+    "en": "enalapril",
+    "he": "אנלפריל"
+   },
+   "variants": {
+    "ar": [
+     "انالبريل"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "med_ramipril",
+   "category": "medication",
+   "canonical": {
+    "ar": "راميبريل",
+    "en": "ramipril",
+    "he": "רמיפריל"
+   },
+   "variants": {
+    "ar": [
+     "تريتاس"
+    ],
+    "en": [
+     "tritace"
+    ],
+    "he": [
+     "טריטייס"
+    ]
+   }
+  },
+  {
+   "id": "med_losartan",
+   "category": "medication",
+   "canonical": {
+    "ar": "لوسارتان",
+    "en": "losartan",
+    "he": "לוסרטן"
+   },
+   "variants": {
+    "ar": [
+     "لوزارتان"
+    ],
+    "en": [
+     "cozaar"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "med_bisoprolol",
+   "category": "medication",
+   "canonical": {
+    "ar": "بيسوبرولول",
+    "en": "bisoprolol",
+    "he": "ביסופרולול"
+   },
+   "variants": {
+    "ar": [
+     "بسوبرولول",
+     "كونكور"
+    ],
+    "en": [
+     "concor"
+    ],
+    "he": [
+     "קונקור"
+    ]
+   }
+  },
+  {
+   "id": "med_atenolol",
+   "category": "medication",
+   "canonical": {
+    "ar": "أتينولول",
+    "en": "atenolol",
+    "he": "אטנולול"
+   },
+   "variants": {
+    "ar": [
+     "اتنولول"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "med_furosemide",
+   "category": "medication",
+   "canonical": {
+    "ar": "فوروسيميد",
+    "en": "furosemide",
+    "he": "פורוסמיד"
+   },
+   "variants": {
+    "ar": [
+     "فيوروسيمايد",
+     "لازكس",
+     "فوسيد"
+    ],
+    "en": [
+     "lasix",
+     "fusid"
+    ],
+    "he": [
+     "פוסיד"
+    ]
+   },
+   "confusable_with": [
+    "med_omeprazole"
+   ],
+   "notes": "Lasix (furosemide) / Losec (omeprazole) is a known sound-alike pair."
+  },
+  {
+   "id": "med_hydrochlorothiazide",
+   "category": "medication",
+   "canonical": {
+    "ar": "هيدروكلوروثيازيد",
+    "en": "hydrochlorothiazide",
+    "he": "הידרוכלורותיאזיד"
+   },
+   "variants": {
+    "ar": [],
+    "en": [
+     "hctz"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "med_hydralazine",
+   "category": "medication",
+   "canonical": {
+    "ar": "هيدرالازين",
+    "en": "hydralazine",
+    "he": "הידרלזין"
+   },
+   "variants": {
+    "ar": [],
+    "en": [],
+    "he": []
+   },
+   "confusable_with": [
+    "med_hydroxyzine"
+   ]
+  },
+  {
+   "id": "med_hydroxyzine",
+   "category": "medication",
+   "canonical": {
+    "ar": "هيدروكسيزين",
+    "en": "hydroxyzine",
+    "he": "הידרוקסיזין"
+   },
+   "variants": {
+    "ar": [],
+    "en": [],
+    "he": []
+   },
+   "confusable_with": [
+    "med_hydralazine"
+   ]
+  },
+  {
+   "id": "med_levothyroxine",
+   "category": "medication",
+   "canonical": {
+    "ar": "ليفوثيروكسين",
+    "en": "levothyroxine",
+    "he": "לבותירוקסין"
+   },
+   "variants": {
+    "ar": [
+     "التروكسين",
+     "يوثيروكس"
+    ],
+    "en": [
+     "eltroxin",
+     "euthyrox"
+    ],
+    "he": [
+     "אלטרוקסין"
+    ]
+   }
+  },
+  {
+   "id": "med_insulin",
+   "category": "medication",
+   "canonical": {
+    "ar": "إنسولين",
+    "en": "insulin",
+    "he": "אינסולין"
+   },
+   "variants": {
+    "ar": [
+     "انسولين",
+     "أنسولين"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "med_gliclazide",
+   "category": "medication",
+   "canonical": {
+    "ar": "جليكلازيد",
+    "en": "gliclazide",
+    "he": "גליקלזיד"
+   },
+   "variants": {
+    "ar": [
+     "غليكلازيد",
+     "دياميكرون"
+    ],
+    "en": [
+     "diamicron"
+    ],
+    "he": [
+     "דיאמיקרון"
+    ]
+   }
+  },
+  {
+   "id": "med_empagliflozin",
+   "category": "medication",
+   "canonical": {
+    "ar": "إمباغليفلوزين",
+    "en": "empagliflozin",
+    "he": "אמפגליפלוזין"
+   },
+   "variants": {
+    "ar": [
+     "امباجليفلوزين",
+     "جارديانس"
+    ],
+    "en": [
+     "jardiance"
+    ],
+    "he": [
+     "ג'רדיאנס"
+    ]
+   }
+  },
+  {
+   "id": "med_sitagliptin",
+   "category": "medication",
+   "canonical": {
+    "ar": "سيتاغليبتين",
+    "en": "sitagliptin",
+    "he": "סיטגליפטין"
+   },
+   "variants": {
+    "ar": [
+     "سيتاجليبتين",
+     "جانوفيا"
+    ],
+    "en": [
+     "januvia"
+    ],
+    "he": [
+     "ג'נוביה"
+    ]
+   }
+  },
+  {
+   "id": "med_omeprazole",
+   "category": "medication",
+   "canonical": {
+    "ar": "أوميبرازول",
+    "en": "omeprazole",
+    "he": "אומפרזול"
+   },
+   "variants": {
+    "ar": [
+     "اوميبرازول",
+     "لوسيك"
+    ],
+    "en": [
+     "losec"
+    ],
+    "he": [
+     "לוסק"
+    ]
+   },
+   "confusable_with": [
+    "med_furosemide"
+   ],
+   "notes": "Losec (omeprazole) / Lasix (furosemide) is a known sound-alike pair."
+  },
+  {
+   "id": "med_pantoprazole",
+   "category": "medication",
+   "canonical": {
+    "ar": "بانتوبرازول",
+    "en": "pantoprazole",
+    "he": "פנטופרזול"
+   },
+   "variants": {
+    "ar": [
+     "كونترولوك"
+    ],
+    "en": [
+     "controloc"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "med_paracetamol",
+   "category": "medication",
+   "canonical": {
+    "ar": "باراسيتامول",
+    "en": "paracetamol",
+    "he": "פרצטמול"
+   },
+   "variants": {
+    "ar": [
+     "أكامول",
+     "اكامول",
+     "بنادول"
+    ],
+    "en": [
+     "acetaminophen",
+     "acamol",
+     "panadol"
+    ],
+    "he": [
+     "אקמול",
+     "אקמולי"
+    ]
+   }
+  },
+  {
+   "id": "med_ibuprofen",
+   "category": "medication",
+   "canonical": {
+    "ar": "إيبوبروفين",
+    "en": "ibuprofen",
+    "he": "איבופרופן"
+   },
+   "variants": {
+    "ar": [
+     "ايبوبروفين",
+     "أدفيل",
+     "نوروفين"
+    ],
+    "en": [
+     "advil",
+     "nurofen"
+    ],
+    "he": [
+     "אדוויל",
+     "נורופן"
+    ]
+   }
+  },
+  {
+   "id": "med_dipyrone",
+   "category": "medication",
+   "canonical": {
+    "ar": "ديبيرون",
+    "en": "dipyrone",
+    "he": "דיפירון"
+   },
+   "variants": {
+    "ar": [
+     "أوبتالجين",
+     "اوبتالجين",
+     "ميتاميزول"
+    ],
+    "en": [
+     "metamizole",
+     "optalgin"
+    ],
+    "he": [
+     "אופטלגין"
+    ]
+   }
+  },
+  {
+   "id": "med_penicillin",
+   "category": "medication",
+   "canonical": {
+    "ar": "بنسلين",
+    "en": "penicillin",
+    "he": "פניצילין"
+   },
+   "variants": {
+    "ar": [
+     "البنسلين",
+     "بنيسيلين",
+     "بنسيلين"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "med_amoxicillin",
+   "category": "medication",
+   "canonical": {
+    "ar": "أموكسيسيلين",
+    "en": "amoxicillin",
+    "he": "אמוקסיצילין"
+   },
+   "variants": {
+    "ar": [
+     "اموكسيسيلين",
+     "اموكسيسلين",
+     "موكسيبين"
+    ],
+    "en": [
+     "moxypen"
+    ],
+    "he": [
+     "מוקסיפן"
+    ]
+   }
+  },
+  {
+   "id": "med_amoxicillin_clavulanate",
+   "category": "medication",
+   "canonical": {
+    "ar": "أوغمنتين",
+    "en": "amoxicillin-clavulanate",
+    "he": "אוגמנטין"
+   },
+   "variants": {
+    "ar": [
+     "اوجمنتين",
+     "أوجمنتين"
+    ],
+    "en": [
+     "augmentin",
+     "co-amoxiclav"
+    ],
+    "he": []
+   },
+   "notes": "Combination product; deliberately NOT merged with amoxicillin."
+  },
+  {
+   "id": "med_azithromycin",
+   "category": "medication",
+   "canonical": {
+    "ar": "أزيثرومايسين",
+    "en": "azithromycin",
+    "he": "אזיתרומיצין"
+   },
+   "variants": {
+    "ar": [
+     "ازيثرومايسين",
+     "زيثروماكس"
+    ],
+    "en": [
+     "zithromax"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "med_ciprofloxacin",
+   "category": "medication",
+   "canonical": {
+    "ar": "سيبروفلوكساسين",
+    "en": "ciprofloxacin",
+    "he": "ציפרופלוקסצין"
+   },
+   "variants": {
+    "ar": [
+     "سيبرو"
+    ],
+    "en": [
+     "cipro"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "med_cephalexin",
+   "category": "medication",
+   "canonical": {
+    "ar": "سيفالكسين",
+    "en": "cephalexin",
+    "he": "צפלקסין"
+   },
+   "variants": {
+    "ar": [
+     "سيفاليكسين"
+    ],
+    "en": [
+     "cefalexin"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "med_metronidazole",
+   "category": "medication",
+   "canonical": {
+    "ar": "ميترونيدازول",
+    "en": "metronidazole",
+    "he": "מטרונידזול"
+   },
+   "variants": {
+    "ar": [
+     "مترونيدازول",
+     "فلاجيل"
+    ],
+    "en": [
+     "flagyl"
+    ],
+    "he": [
+     "פלג'יל"
+    ]
+   },
+   "confusable_with": [
+    "med_metformin"
+   ]
+  },
+  {
+   "id": "med_salbutamol",
+   "category": "medication",
+   "canonical": {
+    "ar": "سالبوتامول",
+    "en": "salbutamol",
+    "he": "סלבוטמול"
+   },
+   "variants": {
+    "ar": [
+     "فنتولين",
+     "فينتولين"
+    ],
+    "en": [
+     "albuterol",
+     "ventolin"
+    ],
+    "he": [
+     "ונטולין"
+    ]
+   }
+  },
+  {
+   "id": "med_prednisone",
+   "category": "medication",
+   "canonical": {
+    "ar": "بريدنيزون",
+    "en": "prednisone",
+    "he": "פרדניזון"
+   },
+   "variants": {
+    "ar": [
+     "بريدنيسون"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "med_warfarin",
+   "category": "medication",
+   "canonical": {
+    "ar": "وارفارين",
+    "en": "warfarin",
+    "he": "וורפרין"
+   },
+   "variants": {
+    "ar": [
+     "كومادين"
+    ],
+    "en": [
+     "coumadin"
+    ],
+    "he": [
+     "קומדין"
+    ]
+   }
+  },
+  {
+   "id": "med_vitamin_d",
+   "category": "medication",
+   "canonical": {
+    "ar": "فيتامين دي",
+    "en": "vitamin d",
+    "he": "ויטמין די"
+   },
+   "variants": {
+    "ar": [
+     "فيتامين د",
+     "فيتامين دال"
+    ],
+    "en": [
+     "vitamin d3"
+    ],
+    "he": [
+     "ויטמין d"
+    ]
+   }
+  },
+  {
+   "id": "med_vitamin_b12",
+   "category": "medication",
+   "canonical": {
+    "ar": "فيتامين بي 12",
+    "en": "vitamin b12",
+    "he": "ויטמין b12"
+   },
+   "variants": {
+    "ar": [
+     "فيتامين ب12",
+     "فيتامين بي12",
+     "فيتامين ب 12"
+    ],
+    "en": [
+     "b12"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "med_folic_acid",
+   "category": "medication",
+   "canonical": {
+    "ar": "حمض الفوليك",
+    "en": "folic acid",
+    "he": "חומצה פולית"
+   },
+   "variants": {
+    "ar": [
+     "فوليك اسيد",
+     "فوليك"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "med_iron",
+   "category": "medication",
+   "canonical": {
+    "ar": "حبوب حديد",
+    "en": "iron supplement",
+    "he": "תוסף ברזל"
+   },
+   "variants": {
+    "ar": [
+     "حبات حديد",
+     "دوا حديد"
+    ],
+    "en": [
+     "iron tablets"
+    ],
+    "he": []
+   },
+   "notes": "Bare حديد (iron, the metal) is deliberately not listed."
+  },
+  {
+   "id": "sym_pain",
+   "category": "symptom",
+   "canonical": {
+    "ar": "وجع",
+    "en": "pain",
+    "he": "כאב"
+   },
+   "variants": {
+    "ar": [
+     "ألم",
+     "اوجاع",
+     "أوجاع"
+    ],
+    "en": [
+     "ache"
+    ],
+    "he": [
+     "כאבים"
+    ]
+   }
+  },
+  {
+   "id": "sym_abdominal_pain",
+   "category": "symptom",
+   "canonical": {
+    "ar": "مغص",
+    "en": "abdominal pain",
+    "he": "כאב בטן"
+   },
+   "variants": {
+    "ar": [
+     "وجع بطن",
+     "وجع ببطني",
+     "وجع بالبطن",
+     "ألم في البطن",
+     "ألم بالبطن",
+     "مغص بالبطن"
+    ],
+    "en": [
+     "stomach ache",
+     "stomachache",
+     "cramps"
+    ],
+    "he": [
+     "כאבי בטן"
+    ]
+   }
+  },
+  {
+   "id": "sym_chest_pain",
+   "category": "symptom",
+   "canonical": {
+    "ar": "وجع بالصدر",
+    "en": "chest pain",
+    "he": "כאב בחזה"
+   },
+   "variants": {
+    "ar": [
+     "وجع بصدري",
+     "وجع في صدري",
+     "ألم بالصدر",
+     "ألم في الصدر"
+    ],
+    "en": [],
+    "he": [
+     "כאבים בחזה"
+    ]
+   }
+  },
+  {
+   "id": "sym_headache",
+   "category": "symptom",
+   "canonical": {
+    "ar": "صداع",
+    "en": "headache",
+    "he": "כאב ראש"
+   },
+   "variants": {
+    "ar": [
+     "وجع راس",
+     "وجع براسي",
+     "وجع رأس",
+     "ألم في الرأس"
+    ],
+    "en": [
+     "headaches"
+    ],
+    "he": [
+     "כאבי ראש"
+    ]
+   }
+  },
+  {
+   "id": "sym_nausea",
+   "category": "symptom",
+   "canonical": {
+    "ar": "غثيان",
+    "en": "nausea",
+    "he": "בחילה"
+   },
+   "variants": {
+    "ar": [
+     "لعيان نفس",
+     "لعيان",
+     "نفسي لايعة"
+    ],
+    "en": [
+     "nauseous"
+    ],
+    "he": [
+     "בחילות"
+    ]
+   }
+  },
+  {
+   "id": "sym_vomiting",
+   "category": "symptom",
+   "canonical": {
+    "ar": "استفراغ",
+    "en": "vomiting",
+    "he": "הקאה"
+   },
+   "variants": {
+    "ar": [
+     "ترجيع",
+     "تقيؤ",
+     "استفرغت",
+     "بستفرغ",
+     "استفرغتي"
+    ],
+    "en": [
+     "vomit",
+     "vomited",
+     "throwing up"
+    ],
+    "he": [
+     "הקאות",
+     "הקאתי",
+     "הקיא",
+     "הקיאה",
+     "הקיאו",
+     "להקיא",
+     "מקיא",
+     "מקיאה"
+    ]
+   }
+  },
+  {
+   "id": "sym_diarrhea",
+   "category": "symptom",
+   "canonical": {
+    "ar": "إسهال",
+    "en": "diarrhea",
+    "he": "שלשול"
+   },
+   "variants": {
+    "ar": [
+     "اسهال",
+     "إسهالات"
+    ],
+    "en": [
+     "diarrhoea"
+    ],
+    "he": [
+     "שלשולים"
+    ]
+   }
+  },
+  {
+   "id": "sym_constipation",
+   "category": "symptom",
+   "canonical": {
+    "ar": "إمساك",
+    "en": "constipation",
+    "he": "עצירות"
+   },
+   "variants": {
+    "ar": [],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "sym_dizziness",
+   "category": "symptom",
+   "canonical": {
+    "ar": "دوخة",
+    "en": "dizziness",
+    "he": "סחרחורת"
+   },
+   "variants": {
+    "ar": [
+     "دوار",
+     "دايخ",
+     "دايخة"
+    ],
+    "en": [
+     "dizzy",
+     "vertigo"
+    ],
+    "he": [
+     "סחרחורות"
+    ]
+   }
+  },
+  {
+   "id": "sym_fever",
+   "category": "symptom",
+   "canonical": {
+    "ar": "حرارة",
+    "en": "fever",
+    "he": "חום"
+   },
+   "variants": {
+    "ar": [
+     "سخونة",
+     "سخونية",
+     "حمى",
+     "حرارتي"
+    ],
+    "en": [
+     "temperature"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "sym_cough",
+   "category": "symptom",
+   "canonical": {
+    "ar": "سعلة",
+    "en": "cough",
+    "he": "שיעול"
+   },
+   "variants": {
+    "ar": [
+     "سعال",
+     "كحة",
+     "قحة",
+     "بسعل",
+     "بكح",
+     "بيسعل",
+     "بتسعل",
+     "يسعل",
+     "بيكح",
+     "بتكح",
+     "يكح"
+    ],
+    "en": [
+     "coughing"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "sym_dyspnea",
+   "category": "symptom",
+   "canonical": {
+    "ar": "ضيق نفس",
+    "en": "shortness of breath",
+    "he": "קוצר נשימה"
+   },
+   "variants": {
+    "ar": [
+     "ضيق بالنفس",
+     "ضيق في النفس",
+     "ضيقة نفس",
+     "نفسي بضيق"
+    ],
+    "en": [
+     "dyspnea",
+     "breathlessness",
+     "short of breath",
+     "breathless",
+     "difficulty breathing",
+     "trouble breathing"
+    ],
+    "he": [
+     "קושי בנשימה",
+     "קשיי נשימה",
+     "קשה לי לנשום"
+    ]
+   }
+  },
+  {
+   "id": "sym_fatigue",
+   "category": "symptom",
+   "canonical": {
+    "ar": "تعب",
+    "en": "fatigue",
+    "he": "עייפות"
+   },
+   "variants": {
+    "ar": [
+     "إرهاق",
+     "ارهاق",
+     "تعبان",
+     "تعبانة"
+    ],
+    "en": [
+     "tiredness"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "sym_palpitations",
+   "category": "symptom",
+   "canonical": {
+    "ar": "خفقان",
+    "en": "palpitations",
+    "he": "דפיקות לב"
+   },
+   "variants": {
+    "ar": [
+     "دقات قلب سريعة",
+     "قلبي بدق بسرعة"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "sym_sore_throat",
+   "category": "symptom",
+   "canonical": {
+    "ar": "وجع حلق",
+    "en": "sore throat",
+    "he": "כאב גרון"
+   },
+   "variants": {
+    "ar": [
+     "وجع بالحلق",
+     "ألم في الحلق"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "sym_rash",
+   "category": "symptom",
+   "canonical": {
+    "ar": "طفح جلدي",
+    "en": "rash",
+    "he": "פריחה"
+   },
+   "variants": {
+    "ar": [
+     "طفح"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "sym_bleeding",
+   "category": "symptom",
+   "canonical": {
+    "ar": "نزيف",
+    "en": "bleeding",
+    "he": "דימום"
+   },
+   "variants": {
+    "ar": [],
+    "en": [
+     "bleed",
+     "bled"
+    ],
+    "he": [
+     "דימומים"
+    ]
+   }
+  },
+  {
+   "id": "sym_dysuria",
+   "category": "symptom",
+   "canonical": {
+    "ar": "حرقة بالبول",
+    "en": "burning urination",
+    "he": "צריבה במתן שתן"
+   },
+   "variants": {
+    "ar": [
+     "حرقان بالبول",
+     "حرقة بالبولة"
+    ],
+    "en": [
+     "dysuria"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "cond_diabetes",
+   "category": "condition",
+   "canonical": {
+    "ar": "سكري",
+    "en": "diabetes",
+    "he": "סוכרת"
+   },
+   "variants": {
+    "ar": [
+     "السكري",
+     "مرض السكري",
+     "مرض السكر"
+    ],
+    "en": [
+     "diabetes mellitus"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "cond_diabetes_type2",
+   "category": "condition",
+   "canonical": {
+    "ar": "سكري من النوع الثاني",
+    "en": "type 2 diabetes",
+    "he": "סוכרת סוג 2"
+   },
+   "variants": {
+    "ar": [
+     "سكري من النوع التاني",
+     "سكري النوع الثاني",
+     "سكري نوع ثاني",
+     "سكري نوع تاني",
+     "سكري نوع 2",
+     "سكري من النوع 2"
+    ],
+    "en": [
+     "type ii diabetes",
+     "t2dm",
+     "type two diabetes",
+     "type 2 diabetes",
+     "diabetes type two",
+     "diabetes type 2"
+    ],
+    "he": [
+     "סוכרת סוג שתיים",
+     "סוכרת מסוג 2",
+     "סוכרת מסוג שתיים"
+    ]
+   }
+  },
+  {
+   "id": "cond_diabetes_type1",
+   "category": "condition",
+   "canonical": {
+    "ar": "سكري من النوع الأول",
+    "en": "type 1 diabetes",
+    "he": "סוכרת סוג 1"
+   },
+   "variants": {
+    "ar": [
+     "سكري النوع الأول",
+     "سكري نوع أول",
+     "سكري نوع 1",
+     "سكري من النوع 1"
+    ],
+    "en": [
+     "t1dm"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "cond_hypertension",
+   "category": "condition",
+   "canonical": {
+    "ar": "ضغط الدم",
+    "en": "hypertension",
+    "he": "יתר לחץ דם"
+   },
+   "variants": {
+    "ar": [
+     "ضغط",
+     "ضغط دم",
+     "ارتفاع ضغط",
+     "ارتفاع الضغط",
+     "ضغط عالي"
+    ],
+    "en": [
+     "high blood pressure"
+    ],
+    "he": [
+     "לחץ דם גבוה"
+    ]
+   },
+   "notes": "ضغط is ambiguous (condition / measurement / stress); when followed by a number it is treated as a blood-pressure reading."
+  },
+  {
+   "id": "cond_kidney_disease",
+   "category": "condition",
+   "canonical": {
+    "ar": "مرض الكلى",
+    "en": "kidney disease",
+    "he": "מחלת כליות"
+   },
+   "variants": {
+    "ar": [
+     "مشاكل بالكلى",
+     "مشاكل في الكلى",
+     "فشل كلوي",
+     "قصور كلوي"
+    ],
+    "en": [
+     "renal failure",
+     "kidney failure"
+    ],
+    "he": [
+     "אי ספיקת כליות"
+    ]
+   }
+  },
+  {
+   "id": "cond_asthma",
+   "category": "condition",
+   "canonical": {
+    "ar": "ربو",
+    "en": "asthma",
+    "he": "אסתמה"
+   },
+   "variants": {
+    "ar": [
+     "الربو",
+     "أزمة صدرية",
+     "ازمة صدرية"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "cond_heart_disease",
+   "category": "condition",
+   "canonical": {
+    "ar": "مرض القلب",
+    "en": "heart disease",
+    "he": "מחלת לב"
+   },
+   "variants": {
+    "ar": [
+     "مشاكل بالقلب",
+     "مشاكل في القلب"
+    ],
+    "en": [
+     "heart problems",
+     "heart condition"
+    ],
+    "he": [
+     "מחלות לב"
+    ]
+   }
+  },
+  {
+   "id": "cond_hyperlipidemia",
+   "category": "condition",
+   "canonical": {
+    "ar": "كوليسترول",
+    "en": "high cholesterol",
+    "he": "כולסטרול"
+   },
+   "variants": {
+    "ar": [
+     "كولسترول",
+     "دهنيات",
+     "الدهنيات"
+    ],
+    "en": [
+     "cholesterol",
+     "hyperlipidemia"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "cond_hypothyroidism",
+   "category": "condition",
+   "canonical": {
+    "ar": "قصور الغدة الدرقية",
+    "en": "hypothyroidism",
+    "he": "תת פעילות של בלוטת התריס"
+   },
+   "variants": {
+    "ar": [
+     "خمول الغدة",
+     "قصور الغدة",
+     "كسل الغدة"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "cond_pneumonia",
+   "category": "condition",
+   "canonical": {
+    "ar": "التهاب الرئة",
+    "en": "pneumonia",
+    "he": "דלקת ריאות"
+   },
+   "variants": {
+    "ar": [
+     "التهاب رئة",
+     "التهاب رئوي",
+     "ذات الرئة"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "cond_epilepsy",
+   "category": "condition",
+   "canonical": {
+    "ar": "صرع",
+    "en": "epilepsy",
+    "he": "אפילפסיה"
+   },
+   "variants": {
+    "ar": [
+     "الصرع"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "alg_nuts",
+   "category": "allergen",
+   "canonical": {
+    "ar": "مكسرات",
+    "en": "nuts",
+    "he": "אגוזים"
+   },
+   "variants": {
+    "ar": [
+     "فستق",
+     "جوز",
+     "لوز"
+    ],
+    "en": [
+     "peanuts",
+     "peanut"
+    ],
+    "he": [
+     "בוטנים"
+    ]
+   }
+  },
+  {
+   "id": "alg_eggs",
+   "category": "allergen",
+   "canonical": {
+    "ar": "بيض",
+    "en": "eggs",
+    "he": "ביצים"
+   },
+   "variants": {
+    "ar": [],
+    "en": [
+     "egg"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "alg_milk",
+   "category": "allergen",
+   "canonical": {
+    "ar": "حليب",
+    "en": "milk",
+    "he": "חלב"
+   },
+   "variants": {
+    "ar": [
+     "لبن"
+    ],
+    "en": [
+     "dairy",
+     "lactose"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "alg_fish",
+   "category": "allergen",
+   "canonical": {
+    "ar": "سمك",
+    "en": "fish",
+    "he": "דגים"
+   },
+   "variants": {
+    "ar": [
+     "سمك بحري"
+    ],
+    "en": [
+     "shellfish",
+     "seafood"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "alg_dust",
+   "category": "allergen",
+   "canonical": {
+    "ar": "غبار",
+    "en": "dust",
+    "he": "אבק"
+   },
+   "variants": {
+    "ar": [
+     "غبرة"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "alg_latex",
+   "category": "allergen",
+   "canonical": {
+    "ar": "لاتكس",
+    "en": "latex",
+    "he": "לטקס"
+   },
+   "variants": {
+    "ar": [],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "lab_cbc",
+   "category": "lab_test",
+   "canonical": {
+    "ar": "فحص دم شامل",
+    "en": "complete blood count",
+    "he": "ספירת דם"
+   },
+   "variants": {
+    "ar": [
+     "فحص دم كامل",
+     "تعداد دم",
+     "تعداد دم كامل"
+    ],
+    "en": [
+     "cbc"
+    ],
+    "he": [
+     "ספירת דם מלאה"
+    ]
+   }
+  },
+  {
+   "id": "lab_blood_test",
+   "category": "lab_test",
+   "canonical": {
+    "ar": "فحص دم",
+    "en": "blood test",
+    "he": "בדיקת דם"
+   },
+   "variants": {
+    "ar": [
+     "تحليل دم",
+     "فحوصات دم"
+    ],
+    "en": [
+     "blood tests",
+     "bloods",
+     "blood work"
+    ],
+    "he": [
+     "בדיקות דם"
+    ]
+   }
+  },
+  {
+   "id": "lab_kidney_function",
+   "category": "lab_test",
+   "canonical": {
+    "ar": "وظائف الكلى",
+    "en": "kidney function tests",
+    "he": "תפקודי כליות"
+   },
+   "variants": {
+    "ar": [
+     "وظايف الكلى",
+     "فحص كلى",
+     "كرياتينين"
+    ],
+    "en": [
+     "renal function",
+     "creatinine"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "lab_liver_function",
+   "category": "lab_test",
+   "canonical": {
+    "ar": "وظائف الكبد",
+    "en": "liver function tests",
+    "he": "תפקודי כבד"
+   },
+   "variants": {
+    "ar": [
+     "وظايف الكبد",
+     "فحص كبد"
+    ],
+    "en": [
+     "lft"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "lab_urinalysis",
+   "category": "lab_test",
+   "canonical": {
+    "ar": "فحص بول",
+    "en": "urine test",
+    "he": "בדיקת שתן"
+   },
+   "variants": {
+    "ar": [
+     "تحليل بول",
+     "فحص البول",
+     "تحليل البول"
+    ],
+    "en": [
+     "urinalysis"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "lab_hba1c",
+   "category": "lab_test",
+   "canonical": {
+    "ar": "السكر التراكمي",
+    "en": "hba1c",
+    "he": "המוגלובין מסוכרר"
+   },
+   "variants": {
+    "ar": [
+     "سكر تراكمي",
+     "فحص السكر التراكمي"
+    ],
+    "en": [
+     "a1c",
+     "glycated hemoglobin"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "lab_glucose_test",
+   "category": "lab_test",
+   "canonical": {
+    "ar": "فحص سكر",
+    "en": "blood glucose test",
+    "he": "בדיקת סוכר"
+   },
+   "variants": {
+    "ar": [
+     "فحص السكر",
+     "قياس السكر"
+    ],
+    "en": [
+     "glucose test"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "lab_lipid_profile",
+   "category": "lab_test",
+   "canonical": {
+    "ar": "فحص دهنيات",
+    "en": "lipid profile",
+    "he": "פרופיל שומנים"
+   },
+   "variants": {
+    "ar": [
+     "فحص الكوليسترول",
+     "فحص الدهنيات"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "lab_chest_xray",
+   "category": "lab_test",
+   "canonical": {
+    "ar": "صورة صدر",
+    "en": "chest x-ray",
+    "he": "צילום חזה"
+   },
+   "variants": {
+    "ar": [
+     "تصوير صدر",
+     "تصوير للصدر",
+     "صورة للصدر",
+     "صورة أشعة للصدر",
+     "أشعة صدر"
+    ],
+    "en": [
+     "chest xray"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "lab_ecg",
+   "category": "lab_test",
+   "canonical": {
+    "ar": "تخطيط قلب",
+    "en": "ecg",
+    "he": "אק\"ג"
+   },
+   "variants": {
+    "ar": [
+     "تخطيط القلب",
+     "رسم قلب"
+    ],
+    "en": [
+     "ekg",
+     "electrocardiogram"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "lab_ultrasound",
+   "category": "lab_test",
+   "canonical": {
+    "ar": "ألتراساوند",
+    "en": "ultrasound",
+    "he": "אולטרסאונד"
+   },
+   "variants": {
+    "ar": [
+     "التراساوند",
+     "سونار"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "hc_kupat_holim",
+   "category": "healthcare",
+   "canonical": {
+    "ar": "كوبات حوليم",
+    "en": "health fund",
+    "he": "קופת חולים"
+   },
+   "variants": {
+    "ar": [
+     "صندوق المرضى",
+     "صندوق مرضى",
+     "الكوبات"
+    ],
+    "en": [
+     "kupat holim",
+     "sick fund"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "hc_clalit",
+   "category": "healthcare",
+   "canonical": {
+    "ar": "كلاليت",
+    "en": "clalit",
+    "he": "כללית"
+   },
+   "variants": {
+    "ar": [],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "hc_maccabi",
+   "category": "healthcare",
+   "canonical": {
+    "ar": "مكابي",
+    "en": "maccabi",
+    "he": "מכבי"
+   },
+   "variants": {
+    "ar": [],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "hc_referral",
+   "category": "healthcare",
+   "canonical": {
+    "ar": "تحويلة",
+    "en": "referral",
+    "he": "הפניה"
+   },
+   "variants": {
+    "ar": [
+     "تحويل",
+     "تحويلي"
+    ],
+    "en": [],
+    "he": [
+     "הפנייה"
+    ]
+   }
+  },
+  {
+   "id": "hc_form17",
+   "category": "healthcare",
+   "canonical": {
+    "ar": "طوفس 17",
+    "en": "form 17",
+    "he": "טופס 17"
+   },
+   "variants": {
+    "ar": [
+     "طوفس سبعتاش",
+     "طوفس سبعطعش"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "hc_emergency",
+   "category": "healthcare",
+   "canonical": {
+    "ar": "طوارئ",
+    "en": "emergency room",
+    "he": "מיון"
+   },
+   "variants": {
+    "ar": [
+     "الطوارئ"
+    ],
+    "en": [
+     "er",
+     "emergency"
+    ],
+    "he": []
+   }
+  },
+  {
+   "id": "hc_hospital",
+   "category": "healthcare",
+   "canonical": {
+    "ar": "مستشفى",
+    "en": "hospital",
+    "he": "בית חולים"
+   },
+   "variants": {
+    "ar": [
+     "المستشفى"
+    ],
+    "en": [],
+    "he": []
+   }
+  },
+  {
+   "id": "hc_lab",
+   "category": "healthcare",
+   "canonical": {
+    "ar": "مختبر",
+    "en": "laboratory",
+    "he": "מעבדה"
+   },
+   "variants": {
+    "ar": [
+     "المختبر"
+    ],
+    "en": [
+     "lab"
+    ],
+    "he": [
+     "מעבדת"
+    ]
+   }
+  },
+  {
+   "id": "sym_paresthesia",
+   "category": "symptom",
+   "canonical": {
+    "ar": "تنميل",
+    "en": "tingling",
+    "he": "עקצוץ"
+   },
+   "variants": {
+    "ar": [
+     "تنمل",
+     "تنميلة",
+     "نمنمة",
+     "نمنمه",
+     "منمل",
+     "منملة",
+     "وخز",
+     "وخز ابر"
+    ],
+    "en": [
+     "pins and needles",
+     "paresthesia",
+     "prickling"
+    ],
+    "he": [
+     "עקצוצים"
+    ]
+   },
+   "notes": "Tingling / pins-and-needles. Kept separate from numbness (خدر): patients use both, often together."
+  },
+  {
+   "id": "sym_numbness",
+   "category": "symptom",
+   "canonical": {
+    "ar": "خدر",
+    "en": "numbness",
+    "he": "חוסר תחושה"
+   },
+   "variants": {
+    "ar": [
+     "خدران",
+     "خدرانة",
+     "خدرانه",
+     "تخدر",
+     "فقدان احساس",
+     "فقدان الاحساس",
+     "قلة احساس"
+    ],
+    "en": [
+     "numb",
+     "loss of sensation"
+    ],
+    "he": [
+     "נימול",
+     "הירדמות"
+    ]
+   },
+   "notes": "مخدر / مخدرة are not listed: they also mean 'anaesthetic / narcotic'."
+  },
+  {
+   "id": "sym_urinary_difficulty",
+   "category": "symptom",
+   "canonical": {
+    "ar": "صعوبة بالتبول",
+    "en": "difficulty urinating",
+    "he": "קושי במתן שתן"
+   },
+   "variants": {
+    "ar": [
+     "صعوبة بالبول",
+     "صعوبة في التبول",
+     "صعوبة في البول",
+     "صعوبة بالتبويل",
+     "صعوبه بالتبول",
+     "احتباس البول",
+     "احتباس بول",
+     "حصر بول",
+     "حصر البول"
+    ],
+    "en": [
+     "trouble urinating",
+     "difficulty passing urine",
+     "urinary retention"
+    ],
+    "he": [
+     "אצירת שתן"
+    ]
+   },
+   "notes": "Different from painful urination (sym_dysuria, حرقة بالبول)."
+  },
+  {
+   "id": "sym_weakness",
+   "category": "symptom",
+   "canonical": {
+    "ar": "ضعف",
+    "en": "weakness",
+    "he": "חולשה"
+   },
+   "variants": {
+    "ar": [
+     "وهن",
+     "ارتخاء",
+     "ضعف عام",
+     "ضعف بالعضلات",
+     "ضعف عضلات"
+    ],
+    "en": [
+     "weak",
+     "muscle weakness"
+    ],
+    "he": [
+     "חולשת שרירים"
+    ]
+   },
+   "notes": "Generic weakness; the body part (بإجري / بإيدي) follows in speech and is reviewed by the clinician."
+  }
+ ],
+ "dosage_units": [
+  {
+   "id": "mg",
+   "variants": [
+    "مليغرام",
+    "ملغ",
+    "ملغم",
+    "ملي غرام",
+    "ملي جرام",
+    "ميلي جرام",
+    "ميلي غرام",
+    "ميليغرام",
+    "مليجرام",
+    "ملليغرام",
+    "ملغرام",
+    "mg",
+    "milligram",
+    "milligrams",
+    "מ\"ג",
+    "מיליגרם"
+   ]
+  },
+  {
+   "id": "g",
+   "variants": [
+    "غرام",
+    "جرام",
+    "غم",
+    "gram",
+    "grams",
+    "g",
+    "גרם"
+   ]
+  },
+  {
+   "id": "mcg",
+   "variants": [
+    "ميكروغرام",
+    "ميكروجرام",
+    "mcg",
+    "microgram",
+    "micrograms",
+    "מיקרוגרם"
+   ]
+  },
+  {
+   "id": "ml",
+   "variants": [
+    "مل",
+    "ملي لتر",
+    "مليلتر",
+    "ml",
+    "milliliter",
+    "מ\"ל",
+    "מיליליטר",
+    "milliliters",
+    "millilitre",
+    "millilitres",
+    "mls"
+   ]
+  },
+  {
+   "id": "unit",
+   "variants": [
+    "وحدة",
+    "وحدات",
+    "unit",
+    "units",
+    "יחידות",
+    "יחידה"
+   ]
+  },
+  {
+   "id": "iu",
+   "variants": [
+    "وحدة دولية",
+    "iu",
+    "international units"
+   ]
+  },
+  {
+   "id": "tablet",
+   "variants": [
+    "حبة",
+    "حبات",
+    "قرص",
+    "اقراص",
+    "tablet",
+    "tablets",
+    "pill",
+    "pills",
+    "כדור",
+    "כדורים"
+   ]
+  },
+  {
+   "id": "puff",
+   "variants": [
+    "بخة",
+    "بخات",
+    "puff",
+    "puffs",
+    "שאיפה"
+   ]
+  },
+  {
+   "id": "drop",
+   "variants": [
+    "نقطة",
+    "نقط",
+    "drop",
+    "drops",
+    "טיפות"
+   ]
+  }
+ ],
+ "measurement_units": [
+  {
+   "id": "mg_dl",
+   "variants": [
+    "mg dl",
+    "ملغ دل",
+    "ملغ لكل ديسيلتر"
+   ]
+  },
+  {
+   "id": "mmol_l",
+   "variants": [
+    "mmol",
+    "ملي مول",
+    "مليمول"
+   ]
+  },
+  {
+   "id": "degree",
+   "variants": [
+    "درجة",
+    "درجات",
+    "degrees",
+    "degree",
+    "מעלות"
+   ]
+  },
+  {
+   "id": "percent",
+   "variants": [
+    "بالمية",
+    "بالمئة",
+    "percent",
+    "אחוז",
+    "%"
+   ]
+  },
+  {
+   "id": "bpm",
+   "variants": [
+    "نبضة",
+    "نبضات",
+    "bpm"
+   ]
+  }
+ ],
+ "frequencies": [
+  {
+   "id": "once_daily",
+   "variants": [
+    "مرة باليوم",
+    "مرة في اليوم",
+    "مرة يوميا",
+    "مرة وحدة باليوم",
+    "once daily",
+    "once a day",
+    "qd",
+    "פעם ביום",
+    "one time a day",
+    "once per day",
+    "פעם אחת ביום"
+   ]
+  },
+  {
+   "id": "twice_daily",
+   "variants": [
+    "مرتين باليوم",
+    "مرتين في اليوم",
+    "مرتين يوميا",
+    "مرتين بالنهار",
+    "twice daily",
+    "twice a day",
+    "bid",
+    "פעמיים ביום",
+    "two times a day",
+    "twice per day",
+    "two times daily",
+    "פעמיים ליום"
+   ]
+  },
+  {
+   "id": "three_times_daily",
+   "variants": [
+    "تلات مرات باليوم",
+    "ثلاث مرات في اليوم",
+    "ثلاث مرات يوميا",
+    "3 مرات باليوم",
+    "three times a day",
+    "tid",
+    "שלוש פעמים ביום",
+    "three times daily",
+    "three times per day",
+    "3 times a day",
+    "3 פעמים ביום"
+   ]
+  },
+  {
+   "id": "daily",
+   "variants": [
+    "كل يوم",
+    "يوميا",
+    "every day",
+    "daily",
+    "כל יום"
+   ]
+  },
+  {
+   "id": "weekly",
+   "variants": [
+    "مرة بالأسبوع",
+    "مرة في الأسبوع",
+    "مرة بالجمعة",
+    "مرة كل أسبوع",
+    "أسبوعيا",
+    "once a week",
+    "weekly",
+    "פעם בשבוע"
+   ]
+  },
+  {
+   "id": "every_8h",
+   "variants": [
+    "كل 8 ساعات",
+    "كل تمن ساعات",
+    "كل ثماني ساعات",
+    "every 8 hours",
+    "כל 8 שעות"
+   ]
+  },
+  {
+   "id": "every_12h",
+   "variants": [
+    "كل 12 ساعة",
+    "كل اطنعش ساعة",
+    "every 12 hours",
+    "כל 12 שעות"
+   ]
+  },
+  {
+   "id": "at_bedtime",
+   "variants": [
+    "قبل النوم",
+    "at bedtime",
+    "לפני השינה"
+   ]
+  },
+  {
+   "id": "before_meals",
+   "variants": [
+    "قبل الأكل",
+    "before meals",
+    "לפני האוכל"
+   ]
+  },
+  {
+   "id": "after_meals",
+   "variants": [
+    "بعد الأكل",
+    "after meals",
+    "אחרי האוכל"
+   ]
+  },
+  {
+   "id": "as_needed",
+   "variants": [
+    "وقت اللزوم",
+    "عند اللزوم",
+    "عند الحاجة",
+    "as needed",
+    "prn",
+    "לפי הצורך"
+   ]
+  },
+  {
+   "id": "four_times_daily",
+   "variants": [
+    "four times a day",
+    "four times daily",
+    "4 times a day",
+    "qid",
+    "ارבع مرات باليوم",
+    "أربع مرات باليوم",
+    "4 مرات باليوم",
+    "ארבע פעמים ביום",
+    "4 פעמים ביום"
+   ]
+  }
+ ],
+ "statement_openers": {
+  "description": "Words that open a new statement (subject, possession or inflected verb). An earlier negation does not reach past them once it already has its object.",
+  "ar": [
+   "عندي",
+   "عنده",
+   "عندها",
+   "عندك",
+   "معي",
+   "معك",
+   "باخد",
+   "باخذ",
+   "بوخد",
+   "بوخذ",
+   "باكل",
+   "بستعمل",
+   "بستخدم",
+   "بشرب",
+   "بحس",
+   "حاسس",
+   "حاسة",
+   "بعاني",
+   "كان",
+   "كانت",
+   "صار",
+   "صارلي",
+   "بياخد",
+   "بتاخد",
+   "بتاخدي",
+   "بتوخد",
+   "بتوخدي",
+   "اخدت",
+   "بطلت",
+   "بلشت",
+   "عطاني",
+   "اعطاني",
+   "وصفلي",
+   "انا",
+   "هو",
+   "هي"
+  ],
+  "he": [
+   "אני",
+   "הוא",
+   "היא",
+   "יש",
+   "יש לי",
+   "יש לו",
+   "יש לה",
+   "היה לי",
+   "הייתה לי"
+  ],
+  "en": [
+   "i",
+   "he",
+   "she",
+   "we",
+   "they",
+   "there is",
+   "there are"
+  ]
+ },
+ "bare_verbs": {
+  "description": "Verbs without their own subject: after 'and' they may or may not share the earlier negation.",
+  "ar": [],
+  "he": [
+   "לוקח",
+   "לוקחת",
+   "סובל",
+   "סובלת",
+   "מרגיש",
+   "מרגישה",
+   "משתמש",
+   "משתמשת"
+  ],
+  "en": [
+   "take",
+   "takes",
+   "taking",
+   "have",
+   "has",
+   "had",
+   "having",
+   "use",
+   "uses",
+   "using",
+   "feel",
+   "feels",
+   "feeling",
+   "get",
+   "gets",
+   "am",
+   "is",
+   "suffer"
+  ]
+ },
+ "coordinators": {
+  "description": "alternative: continues a negation (no A or B). additive: may continue it or start something new.",
+  "alternative": [
+   "او",
+   "or",
+   "nor",
+   "או"
+  ],
+  "additive": [
+   "و",
+   "وكمان",
+   "كمان",
+   "and",
+   "also",
+   "plus",
+   "גם",
+   "וגם"
+  ],
+  "determiner": [
+   "اي",
+   "a",
+   "an",
+   "any",
+   "the",
+   "no",
+   "שום"
+  ],
+  "subordinator": [
+   "لما",
+   "اذا",
+   "لو",
+   "when",
+   "if",
+   "whenever",
+   "whether",
+   "אם",
+   "כש"
+  ],
+  "needs_earlier_negation": [
+   "ولا",
+   "nor"
+  ]
+ },
+ "meaning_changers": {
+  "description": "Words that change what a (negated) statement about a term means: 'I can not stop warfarin' is not a denial, 'I stopped warfarin' is not current use. The polarity becomes uncertain.",
+  "always": [
+   "used",
+   "وقفت",
+   "اوقف",
+   "بوقف",
+   "بطلت",
+   "نسيت",
+   "انسى",
+   "بنسى",
+   "stop",
+   "stopped",
+   "stopping",
+   "quit",
+   "forget",
+   "forgot",
+   "skip",
+   "skipped",
+   "הפסקתי",
+   "להפסיק",
+   "שכחתי",
+   "שוכח",
+   "שוכחת"
+  ],
+  "after_negation": [
+   "غير",
+   "الا",
+   "except",
+   "besides",
+   "חוץ",
+   "فقط",
+   "only",
+   "just",
+   "רק"
+  ]
+ },
+ "question_rules": {
+  "description": "clause_initial: a question word only at the start of a clause ('is it high' / 'it is high'). any: not a question inside a negated statement ('I have no ... any ...').",
+  "clause_initial": [
+   "do",
+   "does",
+   "did",
+   "are",
+   "is",
+   "what",
+   "how",
+   "when",
+   "where"
+  ],
+  "any": [
+   "any",
+   "اي"
+  ],
+  "initial_second_person": [
+   "את"
+  ],
+  "auxiliaries": [
+   "do",
+   "does",
+   "did",
+   "are",
+   "is",
+   "was",
+   "were",
+   "have",
+   "has",
+   "can",
+   "should"
+  ]
+ },
+ "generic_medication_terms": {
+  "ar": [
+   "دوا",
+   "الدوا",
+   "دواء",
+   "الدواء",
+   "ادوية",
+   "الأدوية"
+  ],
+  "he": [
+   "תרופה",
+   "תרופות"
+  ],
+  "en": [
+   "medication",
+   "medications",
+   "medicine",
+   "medicines",
+   "drugs"
+  ]
+ },
+ "negation_cues": {
+  "ar": [
+   "ما",
+   "ماعندي",
+   "ما عندي",
+   "ما عنديش",
+   "ما في",
+   "مافي",
+   "مفيش",
+   "مش",
+   "مو",
+   "لا",
+   "ولا",
+   "بدون",
+   "بلا",
+   "عمري ما",
+   "ما بحس",
+   "ما باخد",
+   "ما صار"
+  ],
+  "he": [
+   "לא",
+   "אין",
+   "אין לי",
+   "בלי",
+   "אף פעם"
+  ],
+  "en": [
+   "no",
+   "not",
+   "don t",
+   "doesn t",
+   "didn t",
+   "denies",
+   "deny",
+   "denied",
+   "neither",
+   "nor",
+   "haven t",
+   "hasn t",
+   "hadn t",
+   "isn t",
+   "aren t",
+   "wasn t",
+   "can t",
+   "cannot",
+   "couldn t",
+   "won t",
+   "without",
+   "never",
+   "no history of"
+  ]
+ },
+ "uncertainty_cues": {
+  "ar": [
+   "يمكن",
+   "ممكن",
+   "مش متأكد",
+   "مش متأكدة",
+   "مش متذكر",
+   "مش متذكرة",
+   "ما بتذكر",
+   "بعتقد",
+   "بظن",
+   "تقريبا",
+   "على حسب علمي",
+   "حسب علمي",
+   "ما بعرف"
+  ],
+  "he": [
+   "אולי",
+   "לא בטוח",
+   "לא בטוחה",
+   "נראה לי",
+   "לא זוכר",
+   "לא זוכרת",
+   "חושב",
+   "חושבת",
+   "אם",
+   "במקרה ש"
+  ],
+  "en": [
+   "maybe",
+   "not sure",
+   "i think",
+   "possibly",
+   "probably",
+   "as far as i know",
+   "i don t remember",
+   "if",
+   "whether"
+  ]
+ },
+ "trailing_hedges": {
+  "ar": [
+   "على حسب علمي",
+   "حسب علمي",
+   "على ما اعتقد",
+   "على ما بظن",
+   "تقريبا"
+  ],
+  "he": [
+   "למיטב ידיעתי"
+  ],
+  "en": [
+   "as far as i know",
+   "i think so"
+  ]
+ },
+ "scope_breakers": {
+  "ar": [
+   "بس",
+   "لكن",
+   "بينما",
+   "اما",
+   "بالعكس"
+  ],
+  "he": [
+   "אבל",
+   "אלא"
+  ],
+  "en": [
+   "but",
+   "however",
+   "although"
+  ]
+ },
+ "question_words": {
+  "ar": [
+   "هل",
+   "شو",
+   "ايش",
+   "كيف",
+   "وين",
+   "قديش",
+   "ايمتى",
+   "امتى",
+   "ليش",
+   "مين",
+   "اي"
+  ],
+  "he": [
+   "האם",
+   "מה",
+   "איך",
+   "איפה",
+   "מתי",
+   "למה",
+   "כמה"
+  ],
+  "en": [
+   "do",
+   "does",
+   "did",
+   "are",
+   "is",
+   "any",
+   "what",
+   "how",
+   "when",
+   "where",
+   "have you"
+  ]
+ },
+ "second_person_markers": {
+  "ar": [
+   "عندك",
+   "معك",
+   "فيك",
+   "بتحس",
+   "بتحسي",
+   "بتاخد",
+   "بتاخدي",
+   "بتوخد",
+   "بتوخدي",
+   "بتشرب",
+   "بتشربي",
+   "صار معك",
+   "انت",
+   "انتي"
+  ],
+  "he": [
+   "יש לך",
+   "אתה",
+   "את",
+   "לקחת"
+  ],
+  "en": [
+   "you",
+   "your"
+  ]
+ },
+ "answer_tokens": {
+  "negative": [
+   "لا",
+   "لأ",
+   "no",
+   "לא"
+  ],
+  "positive": [
+   "اه",
+   "آه",
+   "ايوه",
+   "ايوا",
+   "نعم",
+   "اكيد",
+   "yes",
+   "כן"
+  ]
+ },
+ "allergy_keywords": [
+  "حساسية",
+  "حساسيه",
+  "تحسس",
+  "allergy",
+  "allergic",
+  "allergies",
+  "אלרגיה",
+  "אלרגי",
+  "אלרגית",
+  "רגישות",
+  "حساسيتي",
+  "حساسيته",
+  "حساسيتها",
+  "حساسيتك",
+  "حساسيات"
+ ],
+ "vital_keywords": {
+  "temperature": [
+   "حرارة",
+   "حرارتي",
+   "حرارته",
+   "حرارتها",
+   "الحرارة",
+   "درجة الحرارة",
+   "سخونة",
+   "temperature",
+   "temp",
+   "fever",
+   "חום",
+   "החום",
+   "חום גוף"
+  ],
+  "blood_glucose": [
+   "سكر",
+   "السكر",
+   "الجلوكوز",
+   "جلوكوز",
+   "glucose",
+   "sugar",
+   "blood sugar",
+   "סוכר",
+   "הסוכר"
+  ],
+  "blood_pressure": [
+   "ضغط",
+   "ضغطي",
+   "ضغطه",
+   "ضغطها",
+   "الضغط",
+   "blood pressure",
+   "bp",
+   "לחץ דם",
+   "לחץ הדם",
+   "הלחץ דם",
+   "הלחץ"
+  ],
+  "pulse": [
+   "نبض",
+   "النبض",
+   "نبضي",
+   "نبضه",
+   "pulse",
+   "heart rate",
+   "דופק",
+   "הדופק",
+   "קצב לב"
+  ],
+  "oxygen_saturation": [
+   "اكسجين",
+   "الاكسجين",
+   "نسبة الاكسجين",
+   "اشباع",
+   "saturation",
+   "sat",
+   "spo2",
+   "רוויה",
+   "חמצן"
+  ]
+ },
+ "number_words": {
+  "ar": {
+   "واحد": 1,
+   "وحدة": 1,
+   "اتنين": 2,
+   "اثنين": 2,
+   "تنين": 2,
+   "ثنين": 2,
+   "تلاتة": 3,
+   "ثلاثة": 3,
+   "تلات": 3,
+   "ثلاث": 3,
+   "اربعة": 4,
+   "اربع": 4,
+   "خمسة": 5,
+   "خمس": 5,
+   "ستة": 6,
+   "سبعة": 7,
+   "سبع": 7,
+   "تمانية": 8,
+   "ثمانية": 8,
+   "تمن": 8,
+   "تسعة": 9,
+   "تسع": 9,
+   "عشرة": 10,
+   "عشر": 10,
+   "احدعش": 11,
+   "حداش": 11,
+   "اطنعش": 12,
+   "اتناش": 12,
+   "تلتطعش": 13,
+   "تلطاش": 13,
+   "اربعطعش": 14,
+   "اربعتاش": 14,
+   "خمسطعش": 15,
+   "خمستاش": 15,
+   "ستطعش": 16,
+   "سطاش": 16,
+   "سبعطعش": 17,
+   "سبعتاش": 17,
+   "تمنطعش": 18,
+   "تمنتاش": 18,
+   "تسعطعش": 19,
+   "تسعتاش": 19,
+   "عشرين": 20,
+   "تلاتين": 30,
+   "ثلاثين": 30,
+   "اربعين": 40,
+   "خمسين": 50,
+   "ستين": 60,
+   "سبعين": 70,
+   "تمانين": 80,
+   "ثمانين": 80,
+   "تسعين": 90,
+   "ميتين": 200,
+   "مئتين": 200,
+   "ميتان": 200,
+   "تلتمية": 300,
+   "ثلاثمية": 300,
+   "ثلاثمئة": 300,
+   "اربعمية": 400,
+   "اربعمئة": 400,
+   "خمسمية": 500,
+   "خمسمئة": 500,
+   "خمسماية": 500,
+   "خمسمائة": 500,
+   "ستمية": 600,
+   "سبعمية": 700,
+   "تمنمية": 800,
+   "ثمانمية": 800,
+   "تسعمية": 900
+  },
+  "ar_multipliers": {
+   "مية": 100,
+   "مئة": 100,
+   "ميه": 100,
+   "مائة": 100,
+   "الف": 1000,
+   "آلاف": 1000
+  },
+  "ar_fractions": {
+   "نص": 0.5,
+   "نصف": 0.5,
+   "ربع": 0.25
+  },
+  "en": {
+   "one": 1,
+   "two": 2,
+   "three": 3,
+   "four": 4,
+   "five": 5,
+   "six": 6,
+   "seven": 7,
+   "eight": 8,
+   "nine": 9,
+   "ten": 10,
+   "twenty": 20,
+   "fifty": 50,
+   "hundred": 100,
+   "eleven": 11,
+   "twelve": 12,
+   "thirteen": 13,
+   "fourteen": 14,
+   "fifteen": 15,
+   "sixteen": 16,
+   "seventeen": 17,
+   "eighteen": 18,
+   "nineteen": 19,
+   "thirty": 30,
+   "forty": 40,
+   "sixty": 60,
+   "seventy": 70,
+   "eighty": 80,
+   "ninety": 90
+  },
+  "notes": "ست (six) and تلت (third) are omitted on purpose: they are frequent non-numeric words in dialect (lady / one third). Hebrew number words are not parsed; Hebrew digits are. 0.4.0: Hebrew and more English number words are parsed (he/en only): compound numbers without 'and' (thirty seven, מאה חמישים), Hebrew teens (שמונה עשרה), 'נקודה'/'point' decimals and 'וחצי'. Arabic parsing is unchanged. שני (also 'second'/'Monday') is omitted.",
+  "he": {
+   "אחת": 1,
+   "אחד": 1,
+   "שתיים": 2,
+   "שתים": 2,
+   "שניים": 2,
+   "שתי": 2,
+   "שלוש": 3,
+   "שלושה": 3,
+   "ארבע": 4,
+   "ארבעה": 4,
+   "חמש": 5,
+   "חמישה": 5,
+   "שש": 6,
+   "שישה": 6,
+   "שבע": 7,
+   "שבעה": 7,
+   "שמונה": 8,
+   "תשע": 9,
+   "תשעה": 9,
+   "עשר": 10,
+   "עשרה": 10,
+   "עשרים": 20,
+   "שלושים": 30,
+   "ארבעים": 40,
+   "חמישים": 50,
+   "שישים": 60,
+   "שבעים": 70,
+   "שמונים": 80,
+   "תשעים": 90,
+   "מאה": 100,
+   "מאתיים": 200,
+   "אלף": 1000,
+   "אלפיים": 2000
+  },
+  "he_multipliers": {
+   "מאות": 100,
+   "אלפים": 1000
+  },
+  "en_multipliers": {
+   "thousand": 1000
+  },
+  "he_fractions": {
+   "חצי": 0.5,
+   "רבע": 0.25
+  },
+  "en_fractions": {
+   "half": 0.5
+  },
+  "decimal_markers": [
+   "נקודה",
+   "point"
+  ],
+  "teen_markers": {
+   "he": [
+    "עשרה",
+    "עשר"
+   ]
+  }
+ },
+ "fuzzy_stopwords": [
+  "دكتور",
+  "دكتورة",
+  "طيب",
+  "تمام",
+  "اليوم",
+  "مبارح",
+  "بكرة",
+  "عشان",
+  "علشان",
+  "هلأ",
+  "كمان",
+  "شوي",
+  "شوية",
+  "كتير",
+  "كثير",
+  "الصبح",
+  "بالليل",
+  "المسا",
+  "بعدين",
+  "هيك",
+  "هاد",
+  "هاي",
+  "هذا",
+  "هذه",
+  "لازم",
+  "بدي",
+  "بدك",
+  "بقدر",
+  "يعني",
+  "والله",
+  "انشالله",
+  "الحمدلله",
+  "مرحبا",
+  "اهلين",
+  "اهلا",
+  "يعطيك",
+  "العافية",
+  "احكيلي",
+  "المشكلة",
+  "مشاكل",
+  "الأدوية",
+  "ادوية",
+  "دوا",
+  "دواء",
+  "مرات",
+  "بشكل",
+  "دايم",
+  "يومي",
+  "تعمل",
+  "تعملي",
+  "اعمل",
+  "نحتاج",
+  "بنقرر",
+  "בלילה",
+  "ובלילה",
+  "בלילות",
+  "הלילה",
+  "אתמול",
+  "מאתמול",
+  "ואתמול"
+ ],
+ "time_units": {
+  "description": "A number directly followed by one of these is a duration ('من تلات سنين', 'صارلي 5 أيام'), not a measurement or a dose. After an interval marker ('كل 8 ساعات') it is a frequency. Only a leading و is stripped, so 'باليوم' (per day) is not a duration.",
+  "ar": [
+   "يوم",
+   "ايام",
+   "أيام",
+   "تيام",
+   "تايام",
+   "يومين",
+   "اسبوع",
+   "أسبوع",
+   "اسابيع",
+   "أسابيع",
+   "اسبوعين",
+   "جمعة",
+   "جمع",
+   "شهر",
+   "شهور",
+   "اشهر",
+   "أشهر",
+   "شهرين",
+   "سنة",
+   "سنه",
+   "سنين",
+   "سنوات",
+   "سنتين",
+   "ساعة",
+   "ساعه",
+   "ساعات",
+   "ساعتين",
+   "دقيقة",
+   "دقيقه",
+   "دقايق",
+   "دقائق"
+  ],
+  "he": [
+   "יום",
+   "ימים",
+   "שבוע",
+   "שבועות",
+   "חודש",
+   "חודשים",
+   "שנה",
+   "שנים",
+   "שעה",
+   "שעות",
+   "דקה",
+   "דקות"
+  ],
+  "en": [
+   "day",
+   "days",
+   "week",
+   "weeks",
+   "month",
+   "months",
+   "year",
+   "years",
+   "hour",
+   "hours",
+   "minute",
+   "minutes"
+  ]
+ },
+ "interval_markers": {
+  "description": "'every': with a time unit the number is a dosing interval.",
+  "ar": [
+   "كل"
+  ],
+  "he": [
+   "כל"
+  ],
+  "en": [
+   "every",
+   "each"
+  ]
+ },
+ "clock_time_markers": {
+  "description": "A number directly after these is a time of day, not a measurement.",
+  "ar": [
+   "الساعة",
+   "الساعه",
+   "ساعة"
+  ],
+  "he": [
+   "בשעה"
+  ],
+  "en": []
+ },
+ "ma_conjunction_heads": {
+  "description": "Before these words, Arabic ما is a conjunction ('قبل ما' = before, 'كل ما' = whenever, 'زي ما' = as), not a negation.",
+  "ar": [
+   "قبل",
+   "كل",
+   "زي",
+   "متل",
+   "مثل",
+   "حسب",
+   "طول",
+   "اول",
+   "أول",
+   "قد",
+   "قدّ",
+   "بقدر",
+   "يوم",
+   "عند"
+  ]
+ },
+ "ma_ambiguous_heads": {
+  "description": "Before these words ما can be a conjunction or a negation ('بعد ما' = after / not yet): the polarity is uncertain.",
+  "ar": [
+   "بعد"
+  ]
+ },
+ "negation_soundalikes": {
+  "description": "Words that ASR often writes instead of a negation (Arabic ولا -> وانا; Hebrew לא -> לו). Directly before a finding, in a statement that already contains a negation, the finding's polarity becomes uncertain and the clinician decides. Nothing is corrected.",
+  "ar": {
+   "وانا": "ولا",
+   "والا": "ولا",
+   "ولى": "ولا",
+   "وله": "ولا"
+  },
+  "he": {
+   "לו": "לא"
+  },
+  "en": {
+   "know": "no"
+  }
+ },
+ "changelog": [
+  "0.3.0 (2026-12-17): symptoms tingling, numbness, difficulty urinating, weakness; time_units, interval_markers, clock_time_markers (durations / intervals / clock times are not measurements); ma_conjunction_heads and ma_ambiguous_heads (temporal ما is not a negation); negation_soundalikes (possible misrecognized negation). Added after the visit_003 evaluation; the entries are general Levantine / clinical forms, not model outputs.",
+  "0.4.0 (2026-12-18): English/Hebrew generalization from the PriMock57 and Hebrew TTS evaluations (reference transcripts were not changed): variants (short of breath, type two diabetes, blood tests, Hebrew plural/verb forms: כאבי ראש, מחלות לב, דימומים, הקיא, קושי בנשימה), ml = מיליליטר, frequencies 'two/four times a day', Hebrew vital-keyword forms (לחץ הדם, הדופק), Hebrew and more English number words, fuzzy stopwords בלילה/אתמול, conditional cues if/אם, other_person_markers, first_person_markers, resolved_markers. Arabic lists unchanged except new other_person/first_person markers. Held-out Arabic long scenarios (after their blind evaluation): possessive allergy keywords (حساسيتي/حساسيته/حساسيتها/حساسيتك/حساسيات), Arabic resolved_markers ('بس هلأ لا'), cough verb forms (بيسعل/بتسعل/بيكح)."
+ ],
+ "other_person_markers": {
+  "description": "A finding in the same sentence AFTER one of these is about someone other than the patient (family history, a neighbour). Children are not listed: in a paediatric visit the child is the patient.",
+  "en": [
+   "my dad",
+   "my father",
+   "my mum",
+   "my mom",
+   "my mother",
+   "my brother",
+   "my sister",
+   "my grandfather",
+   "my grandmother",
+   "my grandad",
+   "my granddad",
+   "my grandma",
+   "my nan",
+   "my uncle",
+   "my aunt",
+   "my auntie",
+   "my wife",
+   "my husband",
+   "my partner",
+   "my cousin",
+   "my parents",
+   "my family",
+   "my neighbour",
+   "my neighbor",
+   "my friend",
+   "family history",
+   "in the family",
+   "runs in the family",
+   "his father",
+   "his mother",
+   "her father",
+   "her mother"
+  ],
+  "he": [
+   "אבא שלי",
+   "אמא שלי",
+   "אח שלי",
+   "אחות שלי",
+   "אבי",
+   "אמי",
+   "אחי",
+   "אחותי",
+   "סבא שלי",
+   "סבתא שלי",
+   "סבא",
+   "סבתא",
+   "דוד שלי",
+   "דודה שלי",
+   "בעלי",
+   "אשתי",
+   "השכן שלי",
+   "השכנה שלי",
+   "שכן",
+   "שכנה",
+   "במשפחה",
+   "היסטוריה משפחתית",
+   "אבא שלו",
+   "אמא שלו",
+   "אח שלו",
+   "אחות שלו",
+   "אבא שלה",
+   "אמא שלה",
+   "אח שלה",
+   "אחות שלה"
+  ],
+  "ar": [
+   "أبوي",
+   "ابوي",
+   "أبوه",
+   "ابوه",
+   "أبوها",
+   "ابوها",
+   "أمي",
+   "امي",
+   "إمي",
+   "أمه",
+   "امه",
+   "أمها",
+   "امها",
+   "أخوي",
+   "اخوي",
+   "أخوه",
+   "اخوه",
+   "أختي",
+   "اختي",
+   "أخته",
+   "اخته",
+   "جدي",
+   "جدو",
+   "ستي",
+   "تيتا",
+   "عمي",
+   "خالي",
+   "عمتي",
+   "خالتي",
+   "جوزي",
+   "مرتي",
+   "زوجي",
+   "زوجتي",
+   "أهلي",
+   "اهلي",
+   "عيلتي",
+   "بالعيلة",
+   "في العيلة",
+   "جارنا",
+   "جارتنا",
+   "جاري",
+   "جارتي"
+  ]
+ },
+ "first_person_markers": {
+  "description": "A first-person statement between an other-person marker and the finding gives the finding back to the patient ('my dad has heart disease and I have diabetes').",
+  "en": [
+   "i",
+   "i ve",
+   "i m",
+   "me",
+   "myself"
+  ],
+  "he": [
+   "אני",
+   "לי",
+   "יש לי",
+   "היה לי",
+   "הייתה לי"
+  ],
+  "ar": [
+   "انا",
+   "أنا",
+   "عندي",
+   "معي",
+   "بحس"
+  ]
+ },
+ "resolved_markers": {
+  "description": "A short clause right after a finding saying it is over ('but not now'): the finding is reported as uncertain (past / resolved), not as a current affirmed finding.",
+  "en": [
+   "but not now",
+   "not anymore",
+   "not any more",
+   "no longer",
+   "but not anymore",
+   "but now no"
+  ],
+  "he": [
+   "אבל עכשיו לא",
+   "עכשיו לא",
+   "כבר לא",
+   "אבל כבר לא",
+   "היום לא",
+   "אבל היום לא"
+  ],
+  "ar": [
+   "بس هلأ لا",
+   "هلأ لا",
+   "بس هلق لا",
+   "هلق لا",
+   "بس هلا لا",
+   "بس هلأ ما في",
+   "هلأ ما في",
+   "بس هلأ خلص",
+   "هلأ خلص راح"
+  ]
+ }
+}
