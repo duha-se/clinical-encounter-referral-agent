@@ -22,16 +22,25 @@ sys.path.insert(0, str(ROOT))
 
 from asr_engine import EngineConfig, WhisperEngine, clear_model_cache  # noqa: E402
 from tests.consent_helper import consented_encounter  # noqa: E402
+from tests.local_data import require  # noqa: E402
 from pipeline import STAGES, PipelineError, PipelineSettings, run_pipeline  # noqa: E402
 from review import ReviewSession  # noqa: E402
 from transcript_validation import validate_transcript  # noqa: E402
 
 V2_AUDIO = ROOT / "data" / "sample_audio" / "visit_002" / "full_visit.wav"
-V2_RAW = json.loads((ROOT / "data" / "sample_audio" / "visit_002" / "whisper_turbo.json").read_text(encoding="utf-8"))
+V2_RAW_PATH = ROOT / "data" / "sample_audio" / "visit_002" / "whisper_turbo.json"
 
 
-def fake_engine_factory(raw: dict = V2_RAW, delay: float = 0.0, calls: list | None = None):
-    """Engine factory whose 'model' returns a stored Whisper result (no model is loaded)."""
+def v2_raw() -> dict:
+    """The stored Whisper Turbo output of visit_002 (local data: the calling test is skipped in a fresh clone)."""
+    require("arabic_visits")
+    return json.loads(V2_RAW_PATH.read_text(encoding="utf-8"))
+
+
+def fake_engine_factory(raw: dict | None = None, delay: float = 0.0, calls: list | None = None):
+    """Engine factory whose 'model' returns a stored Whisper result (no model is loaded); default: visit_002."""
+    if raw is None:
+        raw = v2_raw()
     def transcribe(model, audio, **opts):
         if calls is not None:
             calls.append(("start", time.perf_counter()))
@@ -48,6 +57,7 @@ def fake_engine_factory(raw: dict = V2_RAW, delay: float = 0.0, calls: list | No
 
 class PipelineTests(unittest.TestCase):
     def setUp(self):
+        require("arabic_visits")  # the visit_002 audio and its stored Whisper output
         clear_model_cache()
         self.tmp = tempfile.TemporaryDirectory()
         self.base = Path(self.tmp.name)
@@ -73,7 +83,7 @@ class PipelineTests(unittest.TestCase):
         meta = enc.read_metadata()
         self.assertEqual((meta["status"], meta["audio"]["source"]), ("ready_for_review", "upload"))
         self.assertEqual(len(ReviewSession.from_file(enc.transcript_with_warnings).segments), 20)
-        self.assertEqual([s["text"] for s in t["segmentation"]["whisper_segments"]], [s["text"] for s in V2_RAW["segments"]])
+        self.assertEqual([s["text"] for s in t["segmentation"]["whisper_segments"]], [s["text"] for s in v2_raw()["segments"]])
 
     def test_invalid_audio_fails_cleanly_and_is_recorded(self):
         bad = self.base / "bad.wav"

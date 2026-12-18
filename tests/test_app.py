@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT))
 import asr_engine  # noqa: E402
 from controller import DEMOS, Workflow  # noqa: E402
 from media import MediaRegistry  # noqa: E402
+from tests.local_data import require  # noqa: E402
 from tests.test_pipeline import fake_engine_factory  # noqa: E402
 from transcript_validation import validate_transcript  # noqa: E402
 
@@ -363,6 +364,7 @@ class RealWhisperTest(unittest.TestCase):
     """Real end-to-end: synthetic visit_001 audio -> real Whisper Turbo -> guardrails -> review."""
 
     def test_visit_001_end_to_end(self):
+        require("arabic_visits")
         asr_engine.clear_model_cache()
         with tempfile.TemporaryDirectory() as d:
             base = Path(d) / "encounters"

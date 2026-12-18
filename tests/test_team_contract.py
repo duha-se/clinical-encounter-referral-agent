@@ -29,6 +29,7 @@ from core.orchestrator import Orchestrator, OrchestratorConfig, State  # noqa: E
 from core.validate_schemas import validate  # noqa: E402
 from team_contract import ContractError, segment_number, to_team_transcript  # noqa: E402
 from tests.fixtures import mock_note_drafter, mock_referral_service  # noqa: E402
+from tests.local_data import require  # noqa: E402
 from transcript_validation import TranscriptValidationError  # noqa: E402
 
 SAMPLE_AUDIO = ROOT / "data" / "sample_audio"
@@ -42,6 +43,7 @@ def load(path: Path) -> dict:
 
 class ContractMappingTests(unittest.TestCase):
     def setUp(self):
+        require("arabic_transcripts")
         self.full = load(V2_TRANSCRIPT)
 
     def test_stored_transcripts_map_to_a_valid_team_document(self):
@@ -160,6 +162,7 @@ class EntryPointTests(unittest.TestCase):
         tf.assert_not_called()
 
     def test_refusal_through_the_orchestrator_is_a_clean_module_failure(self):
+        require("arabic_visits")  # the orchestrator checks the audio reference before calling the module
         with tempfile.TemporaryDirectory() as tmp:
             audit = AuditLog(Path(tmp) / "audit.db")
             orch = Orchestrator(transcriber=self.tmod.transcribe, note_drafter=mock_note_drafter,

@@ -32,6 +32,7 @@ from core.validate_schemas import validate  # noqa: E402
 from team_contract import segment_number  # noqa: E402
 from team_guardrails import GUARDRAIL, transcript_review_guardrail  # noqa: E402
 from tests.fixtures import mock_note_drafter, mock_referral_service  # noqa: E402
+from tests.local_data import require  # noqa: E402
 from tests.test_pipeline import fake_engine_factory  # noqa: E402
 
 ACTOR = "dr_test"
@@ -55,8 +56,13 @@ def review_everything(flow: rf.ReviewFlow, ws: rf.ReviewWorkspace, actor: str = 
         assert fb.code in ("saved", "all_reviewed"), fb
 
 
+def v2_engine(config):
+    """The visit_002 fake engine, built when a test transcribes (local data), not when the class is defined."""
+    return fake_engine_factory()(config)
+
+
 class FlowTestCase(unittest.TestCase):
-    engine = staticmethod(fake_engine_factory())
+    engine = staticmethod(v2_engine)
 
     def setUp(self):
         clear_model_cache()
@@ -90,6 +96,7 @@ class FlowTestCase(unittest.TestCase):
         return ws
 
     def transcribed(self, demo: str = "visit_002") -> rf.ReviewWorkspace:
+        require("arabic_visits")  # the demo recording and its stored Whisper output
         ws = self.consented()
         self.assertIsNone(self.flow.start(ws, rf.DEMOS[demo], kind="demo", actor=ACTOR))
         wait(self.flow, ws)
@@ -153,6 +160,7 @@ class TranscriptionJobTests(FlowTestCase):
         self.assertIn("transcribe", seen)
 
     def test_model_failure_is_reported_never_as_success(self):
+        require("arabic_visits")
         def broken(config):
             raise ModelLoadError("checkpoint missing")
         flow = rf.ReviewFlow(self.audit, self.orch, root=self.root, jobs=self.jobs, engine_factory=broken)
@@ -165,6 +173,7 @@ class TranscriptionJobTests(FlowTestCase):
         self.assertEqual(self.events(ws)[-1], "transcription_failed")
 
     def test_missing_model_is_refused_before_any_work(self):
+        require("arabic_visits")
         with mock.patch.object(rf, "model_available", return_value=False):
             fb = self.flow.start(rf.ReviewWorkspace(), rf.DEMOS["visit_002"], kind="demo", actor=ACTOR)
         self.assertEqual(fb.code, "model_missing")
@@ -318,6 +327,7 @@ class ApprovalAndHandoffTests(FlowTestCase):
         self.assertEqual(self.audit.events(ws.encounter_id)[-1].details["error"], "TranscriptNotApproved")
 
     def test_any_audio_in_the_root_without_a_review_is_refused(self):
+        require("arabic_visits")
         shutil.copy(rf.DEMOS["visit_002"], self.root / "visit.wav")
         result = self.orch.start("enc_raw", "visit.wav")
         self.assertEqual(result.reasons, ("module_failed:transcriber",))

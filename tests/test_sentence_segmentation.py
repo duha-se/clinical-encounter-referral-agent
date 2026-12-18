@@ -28,6 +28,7 @@ from pipeline import PipelineSettings  # noqa: E402
 from review import AudioSource, ReviewSession  # noqa: E402
 from sentence_segmentation import build_units, check_mode, default_mode, words_usable  # noqa: E402
 from team_contract import to_team_transcript  # noqa: E402
+from tests.local_data import require  # noqa: E402
 from tests.test_negation_scope import polarities  # noqa: E402
 from tests.test_review_flow import ACTOR, FlowTestCase, review_everything  # noqa: E402
 from tests.test_transcription import make_result  # noqa: E402
@@ -165,6 +166,7 @@ class BoundaryTests(unittest.TestCase):
 
 class EvidenceTests(TranscriptCase):
     def test_every_word_once_in_order_and_no_true_boundary_lost(self):
+        require("arabic_visits")  # stored Whisper outputs and audio of visit_001/002
         for visit, model in STORED:
             path = AUDIO / visit / f"whisper_{model}.json"
             if not path.is_file():
@@ -255,6 +257,7 @@ class TimestampTests(TranscriptCase):
         self.assertEqual((segs[0]["end"], segs[1]["start"], segs[1]["end"]), (1.2, 1.2, 2.5))
 
     def test_every_unit_has_playable_audio_at_its_interval(self):
+        require("arabic_visits")  # stored Whisper outputs and audio of visit_001/002
         for visit in ("visit_001", "visit_002"):
             with self.subTest(visit):
                 made, _ = build_units(stored(visit)["segments"], "ar")
@@ -331,6 +334,7 @@ class SentenceModeWorkflowTests(FlowTestCase):
     """The complete review, approval and hand-off with sentence units (stored Whisper output, real orchestrator)."""
 
     def transcribed(self, demo: str = "visit_002"):
+        require("arabic_visits")  # the demo recording and its stored Whisper output
         ws = rf.ReviewWorkspace(settings=PipelineSettings(segmentation="sentence"))
         self.flow.update_settings(ws, language="ar")
         self.assertEqual(ws.settings.segmentation, "sentence")  # other settings do not reset it
@@ -367,6 +371,7 @@ class SentenceModeWorkflowTests(FlowTestCase):
 
 class ExistingTranscriptTests(unittest.TestCase):
     def test_stored_transcript_keeps_its_ids_and_segments(self):
+        require("arabic_transcripts")
         path = ROOT / "data" / "transcripts" / "visit_002" / "transcript.json"
         old = json.loads(path.read_text(encoding="utf-8"))
         validate_transcript(old)

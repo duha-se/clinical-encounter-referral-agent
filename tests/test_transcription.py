@@ -19,6 +19,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "transcription"))
+if str(ROOT) not in sys.path:  # for tests.local_data; appended so it shadows nothing
+    sys.path.append(str(ROOT))
+from tests.local_data import require  # noqa: E402
 
 import asr_engine  # noqa: E402
 from asr_engine import (  # noqa: E402
@@ -283,6 +286,7 @@ class BuildTranscriptTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        require("arabic_visits")
         cls.raw = load_fixture(V2 / "whisper_turbo.json")
         cls.raw_before = copy.deepcopy(cls.raw)
         cls.t = build_transcript(make_result(cls.raw, V2 / "full_visit.wav", device="mps"),
@@ -426,6 +430,7 @@ class ValidationTests(unittest.TestCase):
                      "Whisper Turbo checkpoint not cached (tests never download)")
 class IntegrationTest(unittest.TestCase):
     def test_turbo_auto_device_on_visit_002(self):
+        require("arabic_visits")
         from transcribe import transcribe_file
         clear_model_cache()
         engine = WhisperEngine(EngineConfig(model="turbo", device="auto", language="ar"))

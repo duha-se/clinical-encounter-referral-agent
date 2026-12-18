@@ -18,6 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "transcription"))
+if str(ROOT) not in sys.path:  # for tests.local_data; appended so it shadows nothing
+    sys.path.append(str(ROOT))
+from tests.local_data import require  # noqa: E402
 
 from guardrails import (  # noqa: E402
     DEFAULT_LEXICON,
@@ -428,6 +431,7 @@ class OutputContractTests(unittest.TestCase):
 
     def test_phase1_transcript_still_valid(self):
         validate_transcript(self.original)
+        require("arabic_transcripts")
         validate_transcript(json.loads(VISIT_002_TRANSCRIPT.read_text(encoding="utf-8")))
 
     def test_never_approves(self):
@@ -441,6 +445,7 @@ class Visit002Tests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        require("arabic_transcripts")
         cls.digest = hashlib.sha256(VISIT_002_TRANSCRIPT.read_bytes()).hexdigest()
         cls.t = analyze_transcript(json.loads(VISIT_002_TRANSCRIPT.read_text(encoding="utf-8")))
 

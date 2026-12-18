@@ -25,6 +25,7 @@ from pipeline import PipelineError, run_pipeline  # noqa: E402
 from recorder import ingest  # noqa: E402
 from team_guardrails import transcript_review_guardrail  # noqa: E402
 from tests.consent_helper import consented_encounter  # noqa: E402
+from tests.local_data import require  # noqa: E402
 from tests.test_pipeline import V2_AUDIO, fake_engine_factory  # noqa: E402
 from tests.test_review_flow import ACTOR, FlowTestCase, review_everything, wait  # noqa: E402
 from transcribe import transcribe_file  # noqa: E402
@@ -162,6 +163,7 @@ class DirectCallTests(unittest.TestCase):
                 self.assertEqual((ctx.exception.code, len(calls)), ("consent_withdrawn", whisper_calls))
 
     def test_result_of_a_running_inference_is_discarded(self):
+        require("arabic_visits")
         enc = consented_encounter(self.base)
 
         def engine(config):
@@ -181,6 +183,7 @@ class DirectCallTests(unittest.TestCase):
         self.assertIsNotNone(enc.original_audio())  # nothing is deleted
 
     def test_transcribe_file_on_encounter_audio_and_the_cli(self):
+        require("arabic_visits")
         enc = consented_encounter(self.base)
         ingest(V2_AUDIO, enc, source_kind="upload")
         consent.end(enc, "withdrawn", by="dr", reason="r")
@@ -195,6 +198,7 @@ class DirectCallTests(unittest.TestCase):
 
 class WorkflowTests(FlowTestCase):
     def start(self, ws, kind="demo"):
+        require("arabic_visits")  # the demo recording
         return self.flow.start(ws, rf.DEMOS["visit_002"], kind=kind, actor=ACTOR)
 
     def test_start_and_staging_need_consent(self):
@@ -323,6 +327,7 @@ class WorkflowTests(FlowTestCase):
             handoff.load_approved(ws.encounter_id, audio)
 
     def test_audit_never_contains_text_names_or_paths(self):
+        require("arabic_visits")
         ws = self.consented("upload")
         path = self.flow.stage_bytes(ws, V2_AUDIO.read_bytes())
         self.flow.start(ws, path, kind="upload", actor=ACTOR, display_name="Patient Name 1980.wav")
@@ -356,6 +361,7 @@ class StorageTests(FlowTestCase):
         self.assertEqual(ws.session.transcript["audio"]["file"], f"encounters/{ws.encounter_id}/audio_16k.wav")
 
     def test_temporary_copies_never_outlive_consent_or_session(self):
+        require("arabic_visits")
         ws = self.consented("upload")
         self.flow.stage_bytes(ws, V2_AUDIO.read_bytes())
         self.assertEqual(self.flow.start(ws, ws.staged, kind="upload", actor="x").code, "reviewer_invalid")

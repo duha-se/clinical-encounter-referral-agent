@@ -33,6 +33,7 @@ from review import (  # noqa: E402
     export_approved,
     export_review,
 )
+from tests.local_data import require  # noqa: E402
 from tests.test_guardrails import make_transcript  # noqa: E402
 from transcript_validation import TranscriptValidationError, validate_transcript  # noqa: E402
 
@@ -120,6 +121,8 @@ class AudioTests(unittest.TestCase):
         self.assertNotEqual(int(self.audio.samples[8000]), 0)
 
     def test_visit_002_segments(self):
+        require("arabic_visits")
+        require("arabic_transcripts")
         before = sha(V2_AUDIO)
         t = json.loads(V2_WARN.read_text(encoding="utf-8"))
         audio = AudioSource.open(V2_AUDIO)
@@ -133,6 +136,7 @@ class AudioTests(unittest.TestCase):
 
 class LoadingTests(unittest.TestCase):
     def test_load_visit_002(self):
+        require("arabic_transcripts")
         s = ReviewSession.from_file(V2_WARN)
         self.assertEqual(len(s.segments), 21)
         self.assertTrue(all(x["review"]["status"] == "unreviewed" for x in s.segments))

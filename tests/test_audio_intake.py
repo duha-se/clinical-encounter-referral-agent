@@ -32,6 +32,7 @@ from review import ReviewError, ReviewSession  # noqa: E402
 from speech_evidence import analyze_samples, flag_segments  # noqa: E402
 from team_contract import to_team_transcript  # noqa: E402
 from tests.consent_helper import consented_encounter  # noqa: E402
+from tests.local_data import require  # noqa: E402
 from tests.test_guardrails import make_transcript  # noqa: E402
 from tests.test_pipeline import fake_engine_factory  # noqa: E402
 from tests.test_review_flow import ACTOR, FlowTestCase, review_everything, wait  # noqa: E402
@@ -42,6 +43,7 @@ RATE = 16000
 
 
 def speech(seconds: float = SECONDS) -> np.ndarray:
+    require("arabic_visits")  # real speech from the visit_002 recording
     data = (VISIT / "full_visit.wav").read_bytes()
     return np.frombuffer(data[data.index(b"data") + 8:], dtype="<i2")[:int(seconds * RATE)].astype(float)
 
@@ -223,6 +225,7 @@ class SpeechEvidenceTests(unittest.TestCase):
             self.assertIn(analyze_samples(np.zeros(n, dtype="<i2")).status, ("none",))
 
     def test_no_real_segment_is_flagged(self):
+        require("arabic_visits")
         for visit in ("visit_001", "visit_002"):
             folder = ROOT / "data" / "sample_audio" / visit
             data = (folder / "full_visit.wav").read_bytes()

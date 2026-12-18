@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT))
 
 from encounter import Encounter, EncounterError  # noqa: E402
 from tests.consent_helper import consented_encounter  # noqa: E402
+from tests.local_data import require  # noqa: E402
 from recorder import AudioLimits, AudioValidationError, analyze_wav, describe, ingest, probe  # noqa: E402
 
 CLIP = ROOT / "data" / "sample_audio" / "visit_002" / "01.wav"
@@ -46,11 +47,21 @@ class FormatTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.dir = Path(cls.tmp.name)
-        cls.files = {"wav": CLIP}
-        for ext in ("mp3", "m4a", "webm", "ogg"):
-            out = cls.dir / f"clip.{ext}"
-            subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(CLIP), str(out)], check=True)
-            cls.files[ext] = out
+        cls._files = None
+
+    @property
+    def files(self) -> dict:
+        """Conversions of the visit_002 clip, made on first use (local data: skipped in a fresh clone)."""
+        cls = type(self)
+        if cls._files is None:
+            require("arabic_visits")
+            files = {"wav": CLIP}
+            for ext in ("mp3", "m4a", "webm", "ogg"):
+                out = cls.dir / f"clip.{ext}"
+                subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(CLIP), str(out)], check=True)
+                files[ext] = out
+            cls._files = files
+        return cls._files
 
     @classmethod
     def tearDownClass(cls):
@@ -89,6 +100,7 @@ class FormatTests(unittest.TestCase):
         self.assertIn(ctx.exception.code, ("unreadable", "unsupported_format", "no_audio_stream"))
 
     def test_limits(self):
+        require("arabic_visits")
         with self.assertRaises(AudioValidationError) as ctx:
             probe(CLIP, AudioLimits(max_bytes=1000))
         self.assertEqual(ctx.exception.code, "too_large")
@@ -104,6 +116,7 @@ class FormatTests(unittest.TestCase):
 class DatasetMetadataTests(unittest.TestCase):
     def test_visit_002_durations_match_the_audio(self):
         """The clips have a streaming WAV header (size 0xFFFFFFFF), which once produced 134217.728 s."""
+        require("arabic_visits")
         folder = CLIP.parent
         meta = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
         for entry in [*meta["clips"], meta["full_visit"]]:
@@ -120,9 +133,15 @@ class FlacTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
         self.enc = consented_encounter(self.dir / "encounters")
-        self.flac = self.encode("clip.flac")
+
+    @property
+    def flac(self) -> Path:
+        if not hasattr(self, "_flac"):
+            self._flac = self.encode("clip.flac")
+        return self._flac
 
     def encode(self, name, *args):
+        require("arabic_visits")  # encodes the visit_002 clip
         out = self.dir / name
         subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(CLIP), *args, "-c:a", "flac", "-f", "flac",
                         str(out)], check=True)
@@ -215,6 +234,7 @@ class DecodedContentTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "too_short")
 
     def test_valid_clip(self):
+        require("arabic_visits")
         info = analyze_wav(CLIP)
         self.assertAlmostEqual(info["duration_s"], 2.79, delta=0.01)
         self.assertGreater(info["peak"], 0)
@@ -224,12 +244,17 @@ class IngestTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.base = Path(self.tmp.name) / "encounters"
-        self.clip_hash = sha(CLIP)
+
+    @property
+    def clip_hash(self) -> str:
+        require("arabic_visits")
+        return sha(CLIP)
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def test_ingest_preserves_original_and_converts(self):
+        require("arabic_visits")
         enc = consented_encounter(self.base)
         meta = ingest(CLIP, enc, source_kind="upload", display_name="01.wav")
         original = enc.root / meta["original"]["file"]
@@ -243,12 +268,14 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(sha(CLIP), self.clip_hash)                   # source untouched
 
     def test_never_overwrites(self):
+        require("arabic_visits")
         enc = consented_encounter(self.base)
         ingest(CLIP, enc, source_kind="upload")
         with self.assertRaises(FileExistsError):
             ingest(CLIP, enc, source_kind="upload")
 
     def test_converts_compressed_formats(self):
+        require("arabic_visits")
         with tempfile.TemporaryDirectory() as d:
             webm = Path(d) / "rec.webm"
             subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(CLIP), str(webm)], check=True)
