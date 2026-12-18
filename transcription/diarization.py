@@ -14,7 +14,13 @@ Two separate questions are answered, and neither answer is ever final until the 
 Nothing is invented: a segment whose audio is ambiguous gets a status that the clinician must resolve
 ("uncertain", "mixed" = more than one speaker inside one segment, "possible_overlap" = an embedding between two
 speakers, "additional_speaker" = a voice outside the two main speakers). ECAPA does not detect overlapping speech
-directly; "possible_overlap" is an indirect signal and is reported as such.
+directly; "possible_overlap" is an indirect signal and is reported as such. `overlap_hint` on a segment is weaker
+still: "listen here, a second voice may be present" (about four hints in ten are right, see OVERLAP_HINT). It never
+changes a status, a role or the text, and never replaces the clinician's decision.
+
+Two voices that sound alike are first found as ONE voice. `separate_close_voices` then looks again after removing
+what the recording's voices have in common, and accepts two voices only under strict checks; otherwise nothing is
+proposed and the clinician assigns every segment.
 
 Output (Person 1's review schema only; the team contract receives `speaker` only after clinician verification):
   segment["speaker"] = {"cluster", "role", "proposed_role", "status", "confidence", "source", "clusters"}
@@ -34,7 +40,7 @@ from typing import Callable
 
 import numpy as np
 
-DIARIZATION_VERSION = "0.1.0"
+DIARIZATION_VERSION = "0.2.0"
 MODEL_ID = "speechbrain/spkrec-ecapa-voxceleb"
 SAMPLE_RATE = 16000
 ROLES = ("doctor", "patient", "unknown")  # the team schema's enum for `speaker`
@@ -60,6 +66,20 @@ class DiarizationUnavailable(RuntimeError):
         super().__init__(f"{code}: {detail}")
 
 
+# Logistic score for "a second voice may be present in this segment", from values the diarization already has (no
+# extra model run). Fitted on PriMock57 (real English consultations, speakers on separate channels); measured with
+# each visit left out in turn (transcription/fit_overlap_hint.py). Features: overlap_features().
+OVERLAP_FEATURES = ("residual", "second_component", "log_duration", "abuts_before", "abuts_after",
+                    "change_before", "change_after", "gap_before", "gap_after", "word_probability")
+OVERLAP_HINT = {
+    "mean": [0.6886, 0.0219, 0.3203, 0.0622, 0.0622, 0.4748, 0.4748, 0.6214, 0.6214, 0.875],
+    "scale": [0.1726, 0.0788, 0.9514, 0.1546, 0.1546, 0.4994, 0.4994, 0.5756, 0.5756, 0.1813],
+    "weights": [0.3, 0.4939, 0.4325, 0.1882, 0.0759, 0.0135, 0.2675, -0.2603, -0.1408, -0.2632],
+    "bias": -0.2337,
+    "threshold": 0.9329,
+}
+
+
 @dataclass(frozen=True)
 class DiarizationConfig:
     chunk_target_s: float = 2.0       # a chunk grows word by word up to this length
@@ -75,6 +95,15 @@ class DiarizationConfig:
     dominant_share: float = 0.85      # share of a segment's chunked speech that must belong to one speaker
     role_margin: float = 0.25         # separation of the two speakers' role scores needed to propose roles
     role_min_evidence: int = 3        # at least this many cue hits in total
+    # second look when one voice was found (all conditions must hold; see separate_close_voices)
+    close_min_chunks: int = 30        # fewer reliable chunks than this: no second look
+    close_min_explained: float = 0.22  # share of the variation between chunks that lies along one direction
+    close_min_coherence: float = 0.85  # neighbouring chunks of one segment get the same voice (1 = always, 0 = chance)
+    close_min_pairs: int = 8          # at least this many neighbouring pairs to judge that
+    close_min_share: float = 0.15     # the smaller voice's share of the speech
+    overlap_hint_min: float = OVERLAP_HINT["threshold"]
+    overlap_hint_languages: tuple[str, ...] = ("en",)  # measured on real English only; on Arabic TTS it was wrong
+    overlap_hint_max_share: float = 0.15  # hints go to the highest scores only, so they stay worth listening to
 
 
 # --------------------------------------------------------------------------- #
@@ -269,6 +298,90 @@ def merge_fragments(emb: np.ndarray, weights: np.ndarray, labels: np.ndarray, cf
     return out
 
 
+def separate_close_voices(emb: np.ndarray, weights: np.ndarray, segment_of: np.ndarray,
+                          cfg: "DiarizationConfig") -> tuple[np.ndarray | None, dict]:
+    """Second look at a recording in which only one voice was found: two similar voices, or really one?
+
+    The mean embedding (what all chunks share: channel, language, similar timbre) is removed and the rest is divided
+    in two (2-means, started from the first principal direction, so the result is deterministic). 2-means ALWAYS
+    returns two groups, so the division is accepted only if it looks like two people rather than one:
+      * one direction explains much of the variation (one speaker's chunks vary in many directions at once), and
+      * neighbouring chunks of the same segment fall in the same group, although the clustering never saw which
+        segment a chunk belongs to.
+    Returns (labels or None, the measured values)."""
+    n = len(emb)
+    info = {"tried": False, "accepted": False}
+    if n < cfg.close_min_chunks:
+        return None, info
+    x = _centred(emb, np.average(emb, axis=0, weights=weights))
+    _, sv, vt = np.linalg.svd(x * np.sqrt(weights)[:, None], full_matrices=False)
+    labels = (x @ vt[0] > 0).astype(int)
+    for _ in range(50):
+        if labels.min() == labels.max():
+            break
+        new = (x @ np.array([_centroid(x, weights, labels == j) for j in (0, 1)]).T).argmax(1)
+        if (new == labels).all():
+            break
+        labels = new
+    share = float(min(weights[labels == j].sum() for j in (0, 1)) / weights.sum())
+    pairs = [labels[i] == labels[i + 1] for i in range(n - 1) if segment_of[i] == segment_of[i + 1]]
+    p = float(labels.mean())
+    chance = p * p + (1 - p) ** 2
+    coherence = (float(np.mean(pairs)) - chance) / (1 - chance) if pairs and chance < 1 else 0.0
+    explained = float(sv[0] ** 2 / max((sv ** 2).sum(), 1e-12))
+    ok = (share >= cfg.close_min_share and explained >= cfg.close_min_explained
+          and len(pairs) >= cfg.close_min_pairs and coherence >= cfg.close_min_coherence)
+    info = {"tried": True, "accepted": bool(ok), "explained": round(explained, 3), "coherence": round(coherence, 3),
+            "pairs": len(pairs), "smaller_share": round(share, 3)}
+    return (labels if ok else None), info
+
+
+def _centred(emb: np.ndarray, mean: np.ndarray) -> np.ndarray:
+    x = emb - mean
+    return x / np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-9)
+
+
+# --------------------------------------------------------------------------- #
+# "A second voice may be present" (a listening hint, never a decision)
+# --------------------------------------------------------------------------- #
+def overlap_features(segments: list[dict], chunks: list[Chunk], emb: np.ndarray, pair: np.ndarray) -> dict[int, list]:
+    """OVERLAP_FEATURES per segment index. `pair`: centroids of the two main voices (2 x dim)."""
+    sim = emb @ pair.T
+    cc = min(float(pair[0] @ pair[1]), 0.95)
+    parts = sim @ np.linalg.inv(np.array([[1.0, cc], [cc, 1.0]]))  # each chunk as a mix of the two voices
+    residual = 1 - np.einsum("ij,ij->i", parts, sim)
+    second = parts.min(1)
+    who = sim.argmax(1)
+    by_segment: dict[int, list[int]] = {}
+    for i, c in enumerate(chunks):
+        by_segment.setdefault(c.segment, []).append(i)
+    out = {}
+    for si, own in by_segment.items():
+        a, b = own[0], own[-1]
+        before = chunks[a].start - chunks[a - 1].end if a else 2.0
+        after = chunks[b + 1].start - chunks[b].end if b + 1 < len(chunks) else 2.0
+        turn_before = float(a > 0 and who[a - 1] != who[a])
+        turn_after = float(b + 1 < len(chunks) and who[b + 1] != who[b])
+        probs = [w.get("probability") for w in segments[si].get("words") or [] if w.get("probability") is not None]
+        out[si] = [float(residual[own].max()), float(second[own].max()),
+                   float(np.log(max(segments[si]["end"] - segments[si]["start"], 0.0) + 0.1)),
+                   turn_before * float(np.clip(0.6 - before, 0, 0.6)), turn_after * float(np.clip(0.6 - after, 0, 0.6)),
+                   turn_before, turn_after, float(np.clip(before, 0, 2)), float(np.clip(after, 0, 2)),
+                   float(np.mean(probs)) if probs else 1.0]
+    return out
+
+
+def overlap_score(features: list[float], model: dict = OVERLAP_HINT) -> float:
+    z = (np.asarray(features) - np.asarray(model["mean"])) / np.asarray(model["scale"])
+    return float(z @ np.asarray(model["weights"]) + model["bias"])
+
+
+def hinted(scores: dict[int, float], minimum: float, max_share: float) -> list[int]:
+    """The segments that carry the hint: above the threshold, highest scores first, at most `max_share` of them."""
+    top = sorted((si for si in scores if scores[si] >= minimum), key=lambda si: (-scores[si], si))
+    return top[:int(max_share * len(scores))]
+
+
 # --------------------------------------------------------------------------- #
 # Splitting a unit at a confident speaker change (before review: nothing has been reviewed or approved yet)
 # --------------------------------------------------------------------------- #
@@ -407,7 +520,9 @@ def role_evidence(text: str, lang: str) -> dict:
     t = _norm(text, lang)
     stripped = re.sub(r"[^\w\s?؟']", " ", t)
     questions = t.count("?") + t.count("؟")
-    starts = sum(1 for c in cues["doctor_start"] if stripped.lstrip().startswith(_norm(c, lang).strip()))
+    # whole words only: "את" (you) must not match "אתמול" (yesterday), nor "كم" (how many) match "كمان" (also)
+    opening = re.sub(r"[?؟]", " ", stripped).lstrip()
+    starts = sum(1 for c in cues["doctor_start"] if opening.startswith(_norm(c, lang).lstrip()))
     doctor = sum(1 for c in cues["doctor"] if _norm(c, lang).rstrip() + (" " if c.endswith(" ") else "") in t)
     patient = sum(1 for c in cues["patient"] if _norm(c, lang).rstrip() + (" " if c.endswith(" ") else "") in t)
     return {"questions": min(questions, 2), "doctor": min(doctor + min(starts, 1), 3), "patient": min(patient, 3)}
@@ -479,6 +594,13 @@ def diarize(transcript: dict, samples: np.ndarray, encoder: Encoder | None = Non
 
     labels_r = merge_fragments(emb[idx], dur[idx], labels_r, cfg)
 
+    raw_emb, close = emb, {"tried": False, "accepted": False}
+    if labels_r.max() == 0:  # one voice only: two similar ones? (a recording with extra voices is left alone)
+        two, close = separate_close_voices(emb[idx], dur[idx], np.array([chunks[i].segment for i in idx]), cfg)
+        if two is not None:
+            labels_r = two
+            emb = _centred(emb, np.average(emb[idx], axis=0, weights=dur[idx]))  # same space for the attribution
+
     # centroids, ordered by speaking time: S1 speaks most
     k = labels_r.max() + 1 if len(labels_r) else 0
     secs = np.array([dur[idx][labels_r == j].sum() for j in range(k)])
@@ -524,6 +646,12 @@ def diarize(transcript: dict, samples: np.ndarray, encoder: Encoder | None = Non
     if separated:
         segments, chunks, splits = split_at_speaker_changes(segments, chunks, best, chunk_state, cfg)
         t["segments"] = segments
+    hints: dict[int, float] = {}
+    if separated and not close["accepted"] and lang in cfg.overlap_hint_languages:  # the score was fitted and measured on clearly different voices only
+        scores = {si: overlap_score(f) for si, f in
+                  overlap_features(segments, chunks, raw_emb, centroids[:2]).items()}
+        for si in hinted(scores, cfg.overlap_hint_min, cfg.overlap_hint_max_share):
+            hints[si] = round(1 / (1 + float(np.exp(-scores[si]))), 3)
 
     # segments
     evidence: dict[str, dict] = {}
@@ -560,6 +688,8 @@ def diarize(transcript: dict, samples: np.ndarray, encoder: Encoder | None = Non
             "confidence": round(max(0.0, min(1.0, conf)), 3), "source": "diarization",
             "clusters": [{"cluster": f"S{j + 1}", "seconds": round(s, 2)} for j, s in sorted(by.items(), key=lambda x: -x[1])],
         }
+        if si in hints:
+            seg["speaker"]["overlap_hint"] = hints[si]
         if status == "proposed":
             e = evidence.setdefault(cid, {"questions": 0, "doctor": 0, "patient": 0, "segments": 0})
             for key, v in role_evidence(seg["text"], seg.get("lang") or lang).items():
@@ -579,7 +709,9 @@ def diarize(transcript: dict, samples: np.ndarray, encoder: Encoder | None = Non
     t["speakers"] = {
         "diarization": {"status": "ok", "version": DIARIZATION_VERSION, "model": MODEL_ID,
                         "chunks": len(chunks), "reliable_chunks": int(len(idx)),
-                        "voices_separated": bool(separated), "segments_split_at_speaker_change": splits,
+                        "voices_separated": bool(separated), "close_voices": close,
+                        "overlap_hints": sum(1 for s in segments if "overlap_hint" in s["speaker"]),
+                        "segments_split_at_speaker_change": splits,
                         "seconds": round(time.perf_counter() - started, 3), "embed_seconds": round(embed_seconds, 3),
                         "config": asdict(cfg)},
         "clusters": clusters,

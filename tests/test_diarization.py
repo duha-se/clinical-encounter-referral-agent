@@ -209,6 +209,100 @@ class DiarizeLogicTests(unittest.TestCase):
         self.assertEqual(set(dz.pinned_hashes()), set(dz.MODEL_FILES))
 
 
+def vectors(voices: list[np.ndarray], who: list[int], noise: float, seed: int = 0) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    e = np.array([voices[w] + rng.normal(0, noise, len(voices[0])) for w in who])
+    return e / np.linalg.norm(e, axis=1, keepdims=True)
+
+
+class CloseVoiceTests(unittest.TestCase):
+    """Two similar voices (cosine about 0.9) that plain clustering reports as one."""
+
+    CFG = dz.DiarizationConfig()
+    BASE = np.eye(64)[0]
+    V = [BASE + 0.3 * np.eye(64)[1], BASE - 0.3 * np.eye(64)[1]]
+    SEGMENTS = np.repeat(np.arange(30), 2)            # two chunks per segment
+    WHO = [int(s % 2) for s in SEGMENTS]              # segments alternate between the speakers
+
+    def look(self, who, segments=None, noise=0.04, voices=None):
+        emb = vectors(voices or self.V, who, noise)
+        return dz.separate_close_voices(emb, np.full(len(emb), 1.5),
+                                        self.SEGMENTS if segments is None else segments, self.CFG)
+
+    def test_two_similar_voices_are_separated(self):
+        emb = vectors(self.V, self.WHO, 0.04)
+        self.assertEqual(dz.agglomerate(emb, np.ones(len(emb)), self.CFG.merge_similarity).max(), 0)  # one at first
+        labels, info = self.look(self.WHO)
+        self.assertTrue(info["accepted"], info)
+        self.assertIn(list(labels), (self.WHO, [1 - w for w in self.WHO]))
+
+    def test_one_speaker_is_never_divided(self):
+        for seed in range(20):
+            emb = vectors(self.V, [0] * 60, 0.04, seed)
+            labels, info = dz.separate_close_voices(emb, np.full(60, 1.5), self.SEGMENTS, self.CFG)
+            self.assertIsNone(labels, info)
+
+    def test_groups_that_ignore_the_segments_are_refused(self):
+        # a clear division that changes inside every segment is not turn-taking (noise, a moving microphone, ...)
+        labels, info = self.look([i % 2 for i in range(60)])
+        self.assertGreaterEqual(info["explained"], self.CFG.close_min_explained)
+        self.assertIsNone(labels)
+
+    def test_too_little_speech_is_not_judged(self):
+        labels, info = self.look(self.WHO[:20], self.SEGMENTS[:20])
+        self.assertIsNone(labels)
+        self.assertFalse(info["tried"])
+
+    def test_diarize_uses_the_second_look_and_still_only_proposes(self):
+        spec = []
+        for _ in range(5):
+            for d, p in zip(DOCTOR_EN, PATIENT_EN):
+                spec += [words(d + " please tell me", "A"), words(p + " and so on", "B")]
+        t, x = build(spec)
+        truth = ["A" if i % 2 == 0 else "B" for i in range(len(spec))]
+        who = [0 if truth[c.segment] == "A" else 1 for c in dz.make_chunks(t["segments"], self.CFG)]
+        out = dz.diarize(t, x, lambda chunks: vectors(self.V, who, 0.04))
+        self.assertTrue(out["speakers"]["diarization"]["close_voices"]["accepted"])
+        self.assertEqual(out["speakers"]["roles"]["status"], "proposed")
+        for seg, v in zip(out["segments"], truth):
+            self.assertEqual(seg["speaker"]["proposed_role"], "doctor" if v == "A" else "patient")
+            self.assertEqual(seg["speaker"]["role"], "unknown")
+        validate_transcript(out)
+
+
+class OverlapHintTests(unittest.TestCase):
+    def run_with(self, score: float, lang: str = "en") -> dict:
+        t, x = build(dialogue() * 3, lang)
+        with unittest.mock.patch.object(dz, "overlap_score", lambda f: score):
+            return dz.diarize(t, x, fake_encoder)
+
+    def test_a_hint_changes_nothing_but_the_hint(self):
+        plain, hinted = self.run_with(-99.0), self.run_with(99.0)
+        marked = [s for s in hinted["segments"] if "overlap_hint" in s["speaker"]]
+        self.assertEqual(len(marked), int(0.15 * len(hinted["segments"])))  # capped
+        self.assertEqual(hinted["speakers"]["diarization"]["overlap_hints"], len(marked))
+        validate_transcript(hinted)
+        for s in hinted["segments"]:
+            s["speaker"].pop("overlap_hint", None)
+        self.assertEqual(hinted["segments"], plain["segments"])
+
+    def test_no_hint_in_a_language_where_it_was_not_measured(self):
+        for lang in ("ar", "he"):
+            self.assertEqual(self.run_with(99.0, lang)["speakers"]["diarization"]["overlap_hints"], 0)
+
+    def test_highest_scores_first(self):
+        self.assertEqual(dz.hinted({0: 1.0, 1: 3.0, 2: 2.0, 3: -1.0}, 0.0, 0.5), [1, 2])
+        self.assertEqual(len(dz.OVERLAP_HINT["weights"]), len(dz.OVERLAP_FEATURES))
+
+
+class RoleCueBoundaryTests(unittest.TestCase):
+    def test_question_words_match_whole_words_only(self):
+        for lang, text in (("he", "אתמול בערב בבית"), ("ar", "كمان وجع بالظهر"), ("en", "however it went away")):
+            self.assertEqual(dz.role_evidence(text, lang)["doctor"], 0, text)
+        for lang, text in (("he", "את מרגישה טוב"), ("ar", "كم يوم الوجع"), ("en", "how long has it been")):
+            self.assertEqual(dz.role_evidence(text, lang)["doctor"], 1, text)
+
+
 class SpeakerReviewTests(unittest.TestCase):
     def setUp(self):
         spec = dialogue()
@@ -263,6 +357,22 @@ class SpeakerReviewTests(unittest.TestCase):
         approved["review_status"] = "clinician_approved"
         approved["segments"][1]["speaker"]["status"] = "proposed"
         self.assertTrue(any("unverified speakers" in p for p in approval_problems(approved)))
+
+    def test_every_unresolved_status_blocks_approval(self):
+        s = self.session
+        self.review_all()
+        for seg in s.segments:
+            s.set_segment_speaker(seg["id"], seg["speaker"]["proposed_role"], "dr_a")
+        self.assertEqual(approval_blockers(s, "dr_a"), [])
+        sp = s.segments[0]["speaker"]
+        for status in dz.PROPOSAL_STATUSES:
+            with self.subTest(status):
+                kept = copy.deepcopy(sp)
+                sp.update(status=status, role="unknown")
+                self.assertTrue(any("verified speaker" in b for b in approval_blockers(s, "dr_a")))
+                self.assertNotIn("speaker", to_team_transcript(s.transcript)["segments"][0])
+                sp.clear()
+                sp.update(kept)
 
     def test_team_contract_gets_only_verified_roles(self):
         s = self.session

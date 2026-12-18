@@ -645,6 +645,10 @@ class ReviewFlow:
             args = consent.start_arguments(ws.encounter, session_key=ws.session_key)
         except consent.ConsentError as exc:
             return Feedback("error", exc.code), None
+        # Only an approved transcript is handed over (approval covers every segment's verified speaker). The transcriber
+        # would refuse it as well; checked here so that the orchestrator is not even called.
+        if ws.session is None or not ws.session.is_approved:
+            return Feedback("warning", "approval_blocked"), None
         result = self.orchestrator.start(ws.encounter_id, audio_ref(ws.encounter, self.root), **args)
         if result.ok:
             ws.phase, ws.handoff_reasons = "handed_off", ()

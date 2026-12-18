@@ -6,6 +6,7 @@ when RAFIQ_SKIP_INTEGRATION=1 or the Turbo checkpoint is not cached; tests never
 """
 from __future__ import annotations
 
+import copy
 import importlib
 import json
 import os
@@ -310,6 +311,27 @@ class ApprovalAndHandoffTests(FlowTestCase):
         self.assertEqual(self.flow.approve_and_hand_off(ws, False, ACTOR, False)[0].code, "attest_required")
         self.assertEqual(self.flow.approve_and_hand_off(ws, True, ACTOR, True)[0].code, "approval_blocked")
         self.assertFalse(ws.session.is_approved)
+
+    def test_an_unconfirmed_speaker_never_reaches_the_orchestrator(self):
+        """Everything else is reviewed; one segment's speaker is still only a proposal, or uncertain in any way."""
+        ws = self.transcribed()
+        review_everything(self.flow, ws)
+        self.assertEqual(self.flow.blockers(ws, ACTOR, False), [])
+        seg = next(x for x in ws.session.segments if x["text"].strip())
+        verified = copy.deepcopy(seg["speaker"])
+        with mock.patch.object(self.flow.orchestrator, "start", wraps=self.flow.orchestrator.start) as start:
+            for status in ("proposed", "uncertain", "mixed", "possible_overlap", "additional_speaker", "unassigned"):
+                with self.subTest(status):
+                    seg["speaker"] = {k: v for k, v in verified.items() if not k.startswith("verified_")}
+                    seg["speaker"].update(status=status, role="unknown")
+                    self.assertEqual(self.flow.blockers(ws, ACTOR, False), [("speakers_unverified", {"n": 1})])
+                    fb, result = self.flow.approve_and_hand_off(ws, True, ACTOR, False)
+                    self.assertEqual((fb.code, result), ("approval_blocked", None))
+                    self.flow.hand_off(ws)  # the later step on its own is no way round the approval
+                    start.assert_not_called()
+            self.assertIsNone(self.flow.set_segment_speaker(ws, seg["id"], "unknown", ACTOR))  # the clinician decides
+            self.assertEqual(self.flow.approve_and_hand_off(ws, True, ACTOR, False)[0].code, "handed_off")
+            start.assert_called_once()
 
     def test_approved_transcript_becomes_the_encounter_transcript(self):
         ws, result = self.approved()

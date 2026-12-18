@@ -148,6 +148,30 @@ class ReviewScreenTests(unittest.TestCase):
         self.assertIn("transcript_review_approved", [e.event_type for e in events])
         self.assertEqual({e.actor for e in events if e.stage == "review"}, {"dr_screen"})
 
+    def test_listening_advice_is_shown_in_every_language_and_decides_nothing(self):
+        at = self.app().run()
+        self.start_demo(at)
+        self.until_review(at)
+        ws = self.ws(at)
+        speakers = ws.session.transcript["speakers"]
+        # set on the data: both cases need other recordings than the demo one (English overlap, two similar voices)
+        speakers["diarization"].update(status="ok", overlap_hints=1, close_voices={"tried": True, "accepted": True})
+        ws.segment["speaker"]["overlap_hint"] = 0.8
+        status = ws.segment["speaker"]["status"]
+        for lang in ("ar", "he", "en"):
+            with self.subTest(lang):
+                tr = Translator(lang)
+                at.selectbox(key="lang_select").set_value(lang).run()
+                ws.view = "segment"
+                at.run()
+                self.assertIn(tr.t("review.spk.overlap_hint"), self.texts(at.caption))
+                ws.view = "speakers"
+                at.run()
+                self.assertFalse(at.exception, at.exception)
+                self.assertIn(tr.t("review.spk.close_voices"), self.texts(at.warning))
+                self.assertIn(tr.t("review.spk.hints", n=1), self.texts(at.info))
+        self.assertEqual(ws.segment["speaker"]["status"], status)
+
     def test_typed_medical_content_raises_warnings_and_blocks_the_summary(self):
         at = self.app().run()
         self.start_demo(at)

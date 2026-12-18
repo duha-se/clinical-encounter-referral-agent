@@ -506,6 +506,8 @@ class _Screen:
             st.markdown(" · ".join(parts))
             colour = {"confirmed": "green", "corrected": "green", "proposed": "gray"}.get(sp["status"], "orange")
             st.caption(f":{colour}[{T('spk.status_' + sp['status'], role=self.role_label(sp['role']))}]")
+            if "overlap_hint" in sp:
+                st.caption(f":orange[{T('spk.overlap_hint')}]")
             if len(sp.get("clusters") or []) > 1:
                 st.caption(T("spk.several", voices=", ".join(c["cluster"] for c in sp["clusters"])))
             key = f"rv_spk_{eid}_{sid}"
@@ -528,6 +530,10 @@ class _Screen:
             st.warning(T("spk.not_separated"))
         elif roles == "roles_uncertain":
             st.info(T("spk.roles_uncertain"))
+        if (d.get("close_voices") or {}).get("accepted"):
+            st.warning(T("spk.close_voices"))
+        if d.get("overlap_hints"):
+            st.info(T("spk.hints", n=d["overlap_hints"]))
         st.caption(T("spk.panel_intro"))
         self.feedback()
         segs = ws.session.segments

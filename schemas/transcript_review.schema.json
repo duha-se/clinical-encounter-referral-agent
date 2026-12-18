@@ -971,6 +971,7 @@
             "source": {"enum": ["diarization", "none"]},
             "clusters": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["cluster", "seconds"],
               "properties": {"cluster": {"type": "string", "pattern": "^S[0-9]{1,2}$"}, "seconds": {"type": "number", "minimum": 0}}}},
+            "overlap_hint": {"type": "number", "minimum": 0, "maximum": 1, "description": "A second voice may be present: listen. Advisory only; never changes status, role or text."},
             "verified_by": {"type": "string"},
             "verified_at": {"type": "string"},
             "verified_how": {"enum": ["speaker", "segment"]}
@@ -1021,6 +1022,7 @@
     "0.1.0 (Phase 1): initial provisional schema.",
     "0.1.0 additive revision (Phase 2, guardrails): optional warning fields id, start, end, text, suggestions, requires_confirmation, review_status; warning types medical_term and allergy; optional top-level 'guardrails' block. Fields become required only for warnings with source='guardrails'. Every Phase-1 document remains valid. Compatibility note: a consumer validating with a copy of the Phase-1 schema would reject enriched transcripts (additionalProperties=false) -- consumers must use this revision. schema_version is not bumped while the schema is provisional; bump to 0.2.0 when the team agrees on it.",
     "0.1.0 additive revision (Phase 3, review): optional segment.review, segment.correction.method, warning.resolution, top-level review_log and approval. Phase-1/2 documents remain valid. NEEDS TEAM AGREEMENT: the approval block and the documentation hand-off file are provisional; 'clinician_approved' is produced by a synthetic-data prototype WITHOUT clinician authentication.",
-    "0.1.0 additive revision (speaker identification, 2026-12-18): optional segment.speaker, segment.speaker_split and top-level speakers. Earlier documents remain valid; the team transcript schema is unchanged (its optional `speaker` is filled only from clinician-verified roles)."
+    "0.1.0 additive revision (speaker identification, 2026-12-18): optional segment.speaker, segment.speaker_split and top-level speakers. Earlier documents remain valid; the team transcript schema is unchanged (its optional `speaker` is filled only from clinician-verified roles).",
+    "0.1.0 additive revision (speaker identification 0.2.0, 2026-12-18): optional segment.speaker.overlap_hint (advisory). Earlier documents remain valid."
   ]
 }

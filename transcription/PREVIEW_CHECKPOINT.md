@@ -119,3 +119,19 @@ Evidence (untracked): `transcription/results/diarization/` (`diarization_eval_se
 Do not repeat: the evaluation (all groups), the E2E runs, the speed profiling (batch 1 vs 32), the fragment-merge
 tuning. Still open: full 10-minute pipeline timing ON AC POWER; team decision on adding speechbrain to the shared
 environment; overlap detection (pyannote 3.1 needs the user's approval: gated); feature-branch port (section 5).
+
+## 5. Update: similar voices, overlap hint, hand-off guard (diarization 0.2.0, 2026-12-18)
+
+- Similar voices: when one voice is found, `separate_close_voices` looks again and accepts two only under strict checks.
+  Hebrew scenarios 01, 03 and 04 are now separated (word attribution 98.8-99.1%); 0 of 190 one-speaker controls were
+  divided; visit_003 stays refused (its division is wrong). Synthetic single-voice Hebrew only, and the limits were
+  chosen on the same data: not evidence for human Hebrew speech.
+- Role cues: question words match whole words ("את" no longer matches "אתמול"). Hebrew 02 and 04: voices separated, no
+  role proposed (the patient asks many questions); the clinician chooses.
+- Overlap: advisory `speaker.overlap_hint`, English only, fitted by `transcription/fit_overlap_hint.py`. Leave-one-visit-
+  out on PriMock57: overlapping segments drawn to attention 39 -> 61 of 221; 44 of 116 hints right. Most overlap is still
+  unmarked. Tried and not used: extra 1 s windows (about +11 s per 10 minutes), a classifier trained on mixed audio.
+- `ReviewFlow.hand_off` itself refuses an unapproved transcript; tested for every unresolved speaker status.
+- `test_layout::test_missing_modules_fall_back_with_demo`: the test assumes the transcription module is missing. Fix for
+  Duha's file proposed, NOT applied: `.preview_runtime/patches_for_duha/test_layout_missing_modules.patch`.
+- Evidence (untracked): `results/diarization/diarization_eval_sentence_1797628069.json`, `overlap_hint_fit.json`.
