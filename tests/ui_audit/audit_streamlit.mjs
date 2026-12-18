@@ -794,7 +794,87 @@ async function flowSpeakers() {
   }
 }
 
-const flows = { speakers: flowSpeakers, navigation: flowNavigation, sidebar: flowSidebar, consent: flowConsent, micerror: flowMicError, edit: flowEdit, demo: flowDemo, upload: flowUpload, mic: flowMic, lang: flowLang, isolation: flowIsolation };
+// The list of sample recordings: every language, length and kind shown; each can be played before anything else; no
+// transcription without consent, and another recording needs a new consent. Then one Hebrew and one English visit are
+// transcribed for real (--quick leaves that out).
+let optionDirection = null;
+const shownSample = "((document.querySelector('.st-key-rv_demo input') || {}).value || document.querySelector('.st-key-rv_demo').innerText)";
+async function pickSample(page, index) {  // repeats a click the list swallowed: the caller may rely on the selection
+  for (let i = 0; i < 4; i++) {
+    const all = await trySample(page, index);
+    if (index === null || (all && await waitFor(page, `${shownSample}.includes(${JSON.stringify(all[index])})`, 2000))) return all;
+  }
+  record(false, `sample ${index} could not be selected`);
+  return null;
+}
+async function trySample(page, index) {
+  await page.eval("document.querySelector('.st-key-rv_demo input, .st-key-rv_demo [role=combobox]').scrollIntoView({block:'center'})");
+  const open = async () => {
+    await page.eval("(() => { const b = document.querySelector('.st-key-rv_demo [data-baseweb=select] > div, .st-key-rv_demo button, .st-key-rv_demo input'); for (const t of ['pointerdown','mousedown','pointerup','mouseup','click']) b.dispatchEvent(new MouseEvent(t, { bubbles: true, button: 0 })); })()");
+    return waitFor(page, "document.querySelector('[role=option]')", 4000);
+  };
+  if (!(await open())) return null;
+  const labels = new Map();
+  for (let i = 0; i < 40; i++) {  // the list is virtual: collect while scrolling
+    for (const t of await page.eval("[...document.querySelectorAll('[role=option]')].map((o) => o.innerText.trim())")) labels.set(t, true);
+    const more = await page.eval("(() => { const o = document.querySelector('[role=option]'); let l = o; while (l && l.scrollHeight <= l.clientHeight + 1) l = l.parentElement; if (!l || l === document.documentElement || l === document.body) return false; const b = l.scrollTop; l.scrollTop += 120; return l.scrollTop > b; })()");
+    await sleep(120);
+    if (!more) break;
+  }
+  const all = [...labels.keys()];
+  if (index === null) {
+    optionDirection = await page.eval("getComputedStyle(document.querySelector('[role=option]')).direction");
+    await shot(page, `11_samples_open_${Date.now()}`); await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await settle(page); return all; }
+  for (let i = 0; i < 40; i++) {
+    const hit = await page.eval(`(() => { const want = ${JSON.stringify(all[index])}; const o = [...document.querySelectorAll('[role=option]')].find((x) => x.innerText.trim() === want); if (!o) { const f = document.querySelector('[role=option]'); let l = f; while (l && l.scrollHeight <= l.clientHeight + 1) l = l.parentElement; if (l) l.scrollTop -= 120; return false; } for (const t of ['pointerdown','mousedown','pointerup','mouseup','click']) o.dispatchEvent(new MouseEvent(t, { bubbles: true, button: 0 })); return true; })()`);
+    if (hit) break;
+    await sleep(120);
+  }
+  await settle(page);
+  return all;
+}
+async function flowSamples() {
+  const audioLength = "(async () => { const a = document.querySelector('.st-key-rv_root audio'); if (!a) return null; if (!a.duration) await new Promise((r) => { a.onloadedmetadata = r; a.load(); setTimeout(r, 8000); }); a.muted = true; a.currentTime = 0; await a.play(); await new Promise((r) => setTimeout(r, 600)); const p = a.currentTime; a.pause(); return { d: a.duration, p }; })()";
+  const startOff = "__k('rv_start').querySelector('button').disabled";
+  for (const lang of ["ar", "he", "en"]) {
+    const page = await openPage(`${BASE}?lang=${lang}`);
+    await waitFor(page, "document.querySelector('[data-testid=\"stSidebar\"] [role=\"radiogroup\"]')", 30000);
+    await navTo(page, 0);
+    await setDoctor(page);
+    await click(page, ".st-key-rv_mode button:nth-of-type(3)");
+    await waitFor(page, "__k('rv_demo') && document.querySelector('.st-key-rv_root audio')", 15000);
+    const all = (await pickSample(page, null)) || [];
+    const clean = all.map((t) => t.replace(/[\u2068\u2069]/g, ""));
+    record(all.length === Number(arg("--samples", "16")), `${lang}: the list offers every eligible recording`, `${all.length}`);
+    record(clean.every((t) => / · \d+:\d\d · /.test(t)) && new Set(clean.map((t) => t.split(" · ")[0])).size === 3 && new Set(clean.map((t) => t.split(" · ")[3])).size === 2,
+      `${lang}: each entry has language, title, length and kind (3 languages, 2 kinds)`, clean[0]);
+    record(optionDirection === (lang === "en" ? "ltr" : "rtl"), `${lang}: the open list reads in the page's direction`, optionDirection);
+    await shot(page, `11_${lang}_samples`);
+    await audit(page, `samples_${lang}`);
+    for (let i = lang === "ar" ? 0 : all.length - 1; i < all.length; i++) {
+      await pickSample(page, i);
+      const [m, s] = clean[i].split(" · ")[2].split(":").map(Number);
+      const a = await page.eval(audioLength);
+      record(!!a && Math.abs(a.d - (m * 60 + s)) <= 1 && a.p > 0.1, `${lang}: plays before consent: ${clean[i]}`, JSON.stringify(a));
+      record(await page.eval(startOff), `${lang}: transcription stays blocked without consent (${i + 1})`);
+    }
+    await shot(page, `11_${lang}_sample_human`);
+    await giveConsent(page);
+    record(!(await page.eval(startOff)), `${lang}: consent enables the start button`);
+    await pickSample(page, 1);
+    record(await page.eval(`!(${ticked}) && ${startOff}`), `${lang}: another recording needs a new consent`);
+    if (lang !== "ar" && !argv.includes("--quick")) {
+      const want = lang === "he" ? (t) => / 4:\d\d /.test(t) && clean.indexOf(t) >= 6 && clean.indexOf(t) < 11 : (t) => clean.indexOf(t) === all.length - 1;
+      await pickSample(page, clean.findIndex(want));
+      const { review } = await startAndWaitForReview(page, `samples_${lang}`);
+      record(review, `${lang}: real transcription of "${clean[clean.findIndex(want)]}" opens the review`);
+      await shot(page, `11_${lang}_sample_review`);
+    }
+    await page.send("Page.close").catch(() => {});
+  }
+}
+
+const flows = { samples: flowSamples, speakers: flowSpeakers, navigation: flowNavigation, sidebar: flowSidebar, consent: flowConsent, micerror: flowMicError, edit: flowEdit, demo: flowDemo, upload: flowUpload, mic: flowMic, lang: flowLang, isolation: flowIsolation };
 try {
   await flows[FLOW]();
 } catch (exc) {

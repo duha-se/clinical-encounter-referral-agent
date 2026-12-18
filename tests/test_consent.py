@@ -25,7 +25,7 @@ from pipeline import PipelineError, run_pipeline  # noqa: E402
 from recorder import ingest  # noqa: E402
 from team_guardrails import transcript_review_guardrail  # noqa: E402
 from tests.consent_helper import consented_encounter  # noqa: E402
-from tests.local_data import require  # noqa: E402
+from tests.local_data import SAMPLE_AUDIO, require  # noqa: E402
 from tests.test_pipeline import V2_AUDIO, fake_engine_factory  # noqa: E402
 from tests.test_review_flow import ACTOR, FlowTestCase, review_everything, wait  # noqa: E402
 from transcribe import transcribe_file  # noqa: E402
@@ -203,7 +203,7 @@ class DirectCallTests(unittest.TestCase):
 class WorkflowTests(FlowTestCase):
     def start(self, ws, kind="demo"):
         require("arabic_visits")  # the demo recording
-        return self.flow.start(ws, rf.DEMOS["visit_002"], kind=kind, actor=ACTOR)
+        return self.flow.start(ws, SAMPLE_AUDIO / "visit_002" / "full_visit.wav", kind=kind, actor=ACTOR)
 
     def test_start_and_staging_need_consent(self):
         ws = rf.ReviewWorkspace()

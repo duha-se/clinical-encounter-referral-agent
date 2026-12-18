@@ -49,11 +49,6 @@ from review.session import REVIEWER_ID_RE, is_blocking
 from team_contract import segment_number
 from transcript_validation import open_blocking_warnings
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEMOS = {
-    "visit_001": PROJECT_ROOT / "data" / "sample_audio" / "visit_001" / "full_visit.wav",
-    "visit_002": PROJECT_ROOT / "data" / "sample_audio" / "visit_002" / "full_visit.wav",
-}
 LANGUAGE_CHOICES = ("auto", *SUPPORTED_LANGUAGES)
 SOURCE_KINDS = ("microphone", "upload", "demo")
 KIND_PRIORITY = ("check", "allergy", "negation", "value", "medication", "term", "unclear")

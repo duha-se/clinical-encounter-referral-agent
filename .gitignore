@@ -231,6 +231,8 @@ __marimo__/
 data/encounters/
 # Encounters created by the Streamlit transcript screen live inside the orchestrator's audio root.
 data/sample_audio/encounters/
+# Local audio datasets (recordings, references, stored outputs) are never committed; only the notes beside them are.
+data/sample_audio/*/
 # Review drafts, approved transcripts and hand-off files written next to stored transcripts.
 data/transcripts/*/reviews/
 # Whisper model weights (downloaded to ~/.cache/whisper by default); never commit them.

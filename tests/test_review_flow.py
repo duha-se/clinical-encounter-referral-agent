@@ -34,7 +34,7 @@ from core.validate_schemas import validate  # noqa: E402
 from team_contract import segment_number  # noqa: E402
 from team_guardrails import GUARDRAIL, transcript_review_guardrail  # noqa: E402
 from tests.fixtures import mock_note_drafter, mock_referral_service  # noqa: E402
-from tests.local_data import require  # noqa: E402
+from tests.local_data import SAMPLE_AUDIO, require  # noqa: E402
 from tests.test_pipeline import fake_engine_factory  # noqa: E402
 
 ACTOR = "dr_test"
@@ -106,7 +106,7 @@ class FlowTestCase(unittest.TestCase):
     def transcribed(self, demo: str = "visit_002") -> rf.ReviewWorkspace:
         require("arabic_visits")  # the demo recording and its stored Whisper output
         ws = self.consented()
-        self.assertIsNone(self.flow.start(ws, rf.DEMOS[demo], kind="demo", actor=ACTOR))
+        self.assertIsNone(self.flow.start(ws, SAMPLE_AUDIO / demo / "full_visit.wav", kind="demo", actor=ACTOR))
         wait(self.flow, ws)
         self.assertEqual(ws.phase, "review", ws.error)
         return ws
@@ -143,8 +143,8 @@ class TranscriptionJobTests(FlowTestCase):
         slow = rf.ReviewFlow(self.audit, self.orch, root=self.root, jobs=self.jobs,
                              engine_factory=fake_engine_factory(delay=1.0))
         ws = self.consented()
-        self.assertIsNone(slow.start(ws, rf.DEMOS["visit_002"], kind="demo", actor=ACTOR))
-        again = slow.start(ws, rf.DEMOS["visit_002"], kind="demo", actor=ACTOR)
+        self.assertIsNone(slow.start(ws, SAMPLE_AUDIO / "visit_002" / "full_visit.wav", kind="demo", actor=ACTOR))
+        again = slow.start(ws, SAMPLE_AUDIO / "visit_002" / "full_visit.wav", kind="demo", actor=ACTOR)
         self.assertEqual(again.code, "already_processing")
         with self.assertRaises(jobs.DuplicateJob):
             self.jobs.submit(ws.encounter_id, lambda p: None)
@@ -155,7 +155,7 @@ class TranscriptionJobTests(FlowTestCase):
         slow = rf.ReviewFlow(self.audit, self.orch, root=self.root, jobs=self.jobs,
                              engine_factory=fake_engine_factory(delay=0.5))
         ws = self.consented()
-        slow.start(ws, rf.DEMOS["visit_002"], kind="demo", actor=ACTOR)
+        slow.start(ws, SAMPLE_AUDIO / "visit_002" / "full_visit.wav", kind="demo", actor=ACTOR)
         seen = set()
         while ws.phase == "processing":
             job = slow.job(ws)
@@ -173,7 +173,7 @@ class TranscriptionJobTests(FlowTestCase):
             raise ModelLoadError("checkpoint missing")
         flow = rf.ReviewFlow(self.audit, self.orch, root=self.root, jobs=self.jobs, engine_factory=broken)
         ws = self.consented()
-        flow.start(ws, rf.DEMOS["visit_002"], kind="demo", actor=ACTOR)
+        flow.start(ws, SAMPLE_AUDIO / "visit_002" / "full_visit.wav", kind="demo", actor=ACTOR)
         wait(flow, ws)
         self.assertEqual(ws.phase, "failed")
         self.assertEqual(ws.error, ("transcribe", "ModelLoadError"))
@@ -183,7 +183,7 @@ class TranscriptionJobTests(FlowTestCase):
     def test_missing_model_is_refused_before_any_work(self):
         require("arabic_visits")
         with mock.patch.object(rf, "model_available", return_value=False):
-            fb = self.flow.start(rf.ReviewWorkspace(), rf.DEMOS["visit_002"], kind="demo", actor=ACTOR)
+            fb = self.flow.start(rf.ReviewWorkspace(), SAMPLE_AUDIO / "visit_002" / "full_visit.wav", kind="demo", actor=ACTOR)
         self.assertEqual(fb.code, "model_missing")
         self.assertFalse((self.root / "encounters").exists())
 
@@ -359,7 +359,7 @@ class ApprovalAndHandoffTests(FlowTestCase):
 
     def test_any_audio_in_the_root_without_a_review_is_refused(self):
         require("arabic_visits")
-        shutil.copy(rf.DEMOS["visit_002"], self.root / "visit.wav")
+        shutil.copy(SAMPLE_AUDIO / "visit_002" / "full_visit.wav", self.root / "visit.wav")
         result = self.orch.start("enc_raw", "visit.wav", consent=True, recorded_by=ACTOR)  # consent claimed by the caller: still refused
         self.assertEqual(result.reasons, ("module_failed:transcriber",))
 

@@ -28,7 +28,7 @@ from pipeline import PipelineSettings  # noqa: E402
 from review import AudioSource, ReviewSession  # noqa: E402
 from sentence_segmentation import build_units, check_mode, default_mode, words_usable  # noqa: E402
 from team_contract import to_team_transcript  # noqa: E402
-from tests.local_data import require  # noqa: E402
+from tests.local_data import SAMPLE_AUDIO, require  # noqa: E402
 from tests.test_negation_scope import polarities  # noqa: E402
 from tests.test_review_flow import ACTOR, FlowTestCase, review_everything  # noqa: E402
 from tests.test_transcription import make_result  # noqa: E402
@@ -339,7 +339,7 @@ class SentenceModeWorkflowTests(FlowTestCase):
         self.flow.update_settings(ws, language="ar")
         self.assertEqual(ws.settings.segmentation, "sentence")  # other settings do not reset it
         self.assertIsNone(self.flow.confirm_consent(ws, "demo", ACTOR, "ar"))
-        self.assertIsNone(self.flow.start(ws, rf.DEMOS[demo], kind="demo", actor=ACTOR))
+        self.assertIsNone(self.flow.start(ws, SAMPLE_AUDIO / demo / "full_visit.wav", kind="demo", actor=ACTOR))
         from tests.test_review_flow import wait
         wait(self.flow, ws)
         self.assertEqual(ws.phase, "review", ws.error)

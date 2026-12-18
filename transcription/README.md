@@ -146,6 +146,12 @@ node tests/ui_audit/audit_streamlit.mjs --url http://127.0.0.1:8517/ --out /tmp/
 
 ## Demo data
 
+The "Demo recording" list is built from `data/sample_audio` each time (`sample_recordings.py`): every folder with a
+`full_visit.wav` of at most 600 s whose origin is stated (computer-generated voices, or a role-played consultation).
+Clips of single turns, excerpts, duplicates, damaged files and recordings that do not say what they are stay out.
+To add one, put it in its own folder with a `metadata.json` (`language`, `data_type` or `audio_status`, `topic`,
+`audio.sha256`); translated titles are optional (`sample_recordings.json`). The folders are local and ignored by git.
+
 `data/sample_audio/visit_001/` and `visit_002/` are synthetic Arabic doctor-patient conversations (text-to-speech,
 no real patient). Each has the clips, the merged `full_visit.wav`, `ground_truth.txt`, `critical_terms.json` and stored
 Whisper outputs. The visit_002 ground truth is still **pending manual audio verification** (see its `metadata.json`).

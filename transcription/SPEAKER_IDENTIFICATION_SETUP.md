@@ -56,13 +56,16 @@ PYTHONPATH=transcription .venv-diarization/bin/python -c \
 ## Run
 
 ```bash
-RAFIQ_DEMO=1 .venv-diarization/bin/python -m streamlit run app.py \
+RAFIQ_DEMO=1 RAFIQ_AUDIT_DB="$PWD/data/encounters/app_audit.db" \
+  .venv-diarization/bin/python -m streamlit run app.py \
   --server.address 127.0.0.1 --server.port 8765 --server.fileWatcherType none
 ```
 
 - Start the app **with this environment's Python**; with the normal one, speakers are chosen by hand.
 - `--server.fileWatcherType none`: Streamlit's file watcher otherwise prints tracebacks about SpeechBrain's optional
   modules (harmless, but noisy). Restart the app after changing code.
+- `RAFIQ_AUDIT_DB`: the default, `data/audit.db`, is tracked by git, so local use would show up as a change to commit.
+  `data/encounters/` is ignored.
 - `RAFIQ_DEMO=1` is still needed while the referral module is missing: only missing modules use the demo versions.
 
 | Setting | Default | Meaning |

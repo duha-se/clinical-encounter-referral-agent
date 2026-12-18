@@ -25,6 +25,7 @@ from consent import ConsentError  # noqa: E402
 from jobs import RUNNING  # noqa: E402
 from recorder import UPLOAD_EXTENSIONS  # noqa: E402
 from review import AudioError, AudioSource  # noqa: E402
+from sample_recordings import discover  # noqa: E402
 from ui.layout import KEY_ENCOUNTER, ScreenContext, blocked_message  # noqa: E402
 
 WS_KEY = "review_ws"
@@ -60,6 +61,8 @@ SHELL_CSS = """
 """
 SHELL_CSS_RTL = """
 .st-key-rv_root [data-testid="stProgressBarTrack"] { transform: scaleX(-1); }  /* progress fills from the right */
+/* the open list of a select box is drawn outside the page content, so it does not get the page's direction */
+[role="listbox"] [role="option"] { direction: rtl; text-align: right; }
 """
 
 
@@ -176,11 +179,7 @@ class _Screen:
                                         label_visibility="collapsed", on_change=self.on_release, args=("source_changed",))
             data = None
             if mode == "demo":
-                choice = st.selectbox(T("demo_label"), list(rf.DEMOS), key="rv_demo",
-                                      format_func=lambda d: T(f"demo_{d}"), on_change=self.on_release,
-                                      args=("recording_replaced",))
-                st.audio(str(rf.DEMOS[choice]))  # public synthetic file
-                data = choice
+                data = self.sample_picker()
             agreed = mode is not None and self.flow.consent_problem(ws, SOURCE_OF[mode]) is None
             self.consent_box(mode, agreed)
             if mode in ("record", "upload"):
@@ -199,6 +198,29 @@ class _Screen:
             st.button(T("start"), type="primary", key="rv_start", disabled=data is None or not agreed,
                       on_click=self.on_start, args=(mode,), use_container_width=True)
             self.feedback()
+
+    def sample_picker(self) -> str | None:
+        """Complete synthetic or role-played visits found on this computer. Choosing another one ends the consent."""
+        st, ws, T, ui = self.st, self.ws, self.T, self.ctx.tr.lang
+        samples = {s.id: s for s in discover()[0]}
+        if not samples:
+            st.info(T("sample.none"))
+            return None
+        if st.session_state.get("rv_demo") not in samples:  # first visit, or the folder has gone
+            st.session_state["rv_demo"] = next(iter(samples))
+        # U+2068/U+2069 keep each part in its own direction (Arabic or Hebrew titles next to the length)
+        choice = st.selectbox(
+            T("demo_label"), list(samples), key="rv_demo", on_change=self.on_release, args=("recording_replaced",),
+            format_func=lambda i: " · ".join(f"\u2068{p}\u2069" for p in (
+                T(f"lang_{samples[i].language}"), samples[i].title(ui), samples[i].clock,
+                T(f"sample.{samples[i].origin}"))))
+        s = samples[choice]
+        st.audio(str(s.path))  # never a patient: discover() offers stated synthetic or role-played recordings only
+        st.caption(T(f"sample.{s.origin}_note") + (" " + T("sample.credit", source=s.credit) if s.credit else ""))
+        if ws.settings.language not in ("auto", s.language):
+            st.warning(T("sample.language_differs", set=T(f"lang_{ws.settings.language}"),
+                         rec=T(f"lang_{s.language}")))
+        return choice
 
     def consent_box(self, mode: str | None, agreed: bool) -> None:
         st, T = self.st, self.T
@@ -287,7 +309,11 @@ class _Screen:
     def on_start(self, mode: str) -> None:
         st, ws = self.st, self.ws
         if mode == "demo":
-            source, kind, name = rf.DEMOS[st.session_state["rv_demo"]], "demo", None
+            sample = next((s for s in discover()[0] if s.id == st.session_state.get("rv_demo")), None)
+            if sample is None:  # removed or changed since the page was shown
+                ws.feedback = rf.Feedback("error", "no_audio")
+                return
+            source, kind, name = sample.path, "demo", None
         else:
             if ws.staged is None:
                 ws.feedback = rf.Feedback("error", "no_audio")
