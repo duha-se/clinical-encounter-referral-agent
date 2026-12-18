@@ -41,7 +41,8 @@ choices, no learning, and no tracking of doctors' selections.
 | `guardrails.py` | Checks for the three agreed guardrail checkpoints |
 | `scenarios/*.json` | Synthetic visits (approved notes as P2 will produce them, doctor actions, expected results) |
 | `run_scenarios.py` | Runs every scenario through the whole Services Guide workflow and prints a PASS/FAIL report |
-| `INTEGRATION_PROPOSAL.md` | Agreed integration decisions, P4's tasks, draft schema v1.1 |
+| `INTEGRATION_PROPOSAL.md` | Agreed integration decisions and P4's tasks (its schema draft is superseded by v1.2) |
+| `NOTE_FOR_DUHA.md` | What changed in shared files when the referral path was wired |
 
 ## 2. Database
 
@@ -410,11 +411,14 @@ The tests use synthetic data only. They cover:
    design.
 5. **No Form 17, co-payment, coverage or booking data.** These are postponed
    until reliable sources are researched.
-6. **Not wired into the app yet:**
-   * no `services_guide/referral.py` adapter;
-   * no `ui/referral_screen.py`;
-   * outputs use this module's own format (`output_version:
-     "p3-independent-0.1"`) until P4 publishes schema v1.1.
+6. **Wired in for the referral path, but only partly:**
+   * `services_guide/referral.py` (`build_referral`) and `ui/referral_screen.py` exist, and the
+     orchestrator passes the doctor's service and Form 17 answer to `refer()`. The result is a
+     schema v1.2 referral (see `NOTE_FOR_DUHA.md`);
+   * the separate selection/confirmation steps and audit events of D1-D5 are **not** implemented:
+     `refer()` creates the referral in one step;
+   * the v1.2 code object has no `issuer`, and the screen was tested through a stand-in for
+     `streamlit`, not in a browser.
 7. **Manual-search selections are checked against the catalog only.** The query
    itself is not stored or re-checked at confirmation, so any catalog service
    can appear as a manual selection.
@@ -440,7 +444,7 @@ Agreed: **Option A**.
 
 | Stage | Call |
 |---|---|
-| 1. `build_referral(note, transcript)` | adapter over `suggest_referrals(note)`; suggestions only (`transcript` unused) |
+| 1. `build_referral(note, transcript, *, service_id=None, needs_form17=None)` | adapter in `referral.py`: resolves exactly one service (or raises a `ModuleRefusal`) and returns a v1.2 referral; `transcript` is unused |
 | Checkpoint: before display | `check_suggestions(note, suggestions)` |
 | 2. Doctor selects | `select_referral(note, statement_id, service_id)` or `select_manual(query, service_id)` → stored as pending |
 | Checkpoint: selection | `check_selection(selection, note)` |
@@ -449,5 +453,6 @@ Agreed: **Option A**.
 * Audit events: `referral_selected` / `referral_confirmed`.
 * Audit fields: `encounter_id`, `statement_id`, `service_id`, `code`,
   `authority`, `decided_by`, `decided_at`. Never note text.
-* Field mapping, reason codes, P4's remaining tasks and the draft schema v1.1
-  are in [INTEGRATION_PROPOSAL.md](INTEGRATION_PROPOSAL.md).
+* Field mapping, reason codes and P4's remaining tasks are in
+  [INTEGRATION_PROPOSAL.md](INTEGRATION_PROPOSAL.md); the schema is
+  `schemas/referral.schema.json` v1.2, and the changes are in [NOTE_FOR_DUHA.md](NOTE_FOR_DUHA.md).

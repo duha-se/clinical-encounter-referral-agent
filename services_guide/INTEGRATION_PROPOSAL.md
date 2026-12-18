@@ -1,6 +1,8 @@
 # Integration handoff: Services Guide ↔ core (P3 → P4)
 
-**Status:** the integration *decisions* below were confirmed with P4 (Duha).
+**Update:** the schema draft in section 4 is superseded by `schemas/referral.schema.json` v1.2 and `services_guide/referral.py` now exists; see [NOTE_FOR_DUHA.md](NOTE_FOR_DUHA.md). The decisions and D1-D5 below still stand; D1-D5 are not implemented yet.
+
+**Status (original):** the integration *decisions* below were confirmed with P4 (Duha).
 The shared files are still unchanged:
 * `core/`, `app.py`, `ui/`, `schemas/referral.schema.json`,
   `tests/fixtures.py` and `core/demo_modules.py` are P4's;

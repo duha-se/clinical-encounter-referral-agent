@@ -3,7 +3,7 @@
 **From:** Jana (P3, Services Guide & Referral)
 **To:** Duha (P4, Orchestrator and team integration)
 **Branch:** `Jana` (local only: not pushed, not merged)
-**Status:** the independent module is complete for the agreed scope. It is not yet wired into the app.
+**Status:** the independent module is complete for the agreed scope. **Update:** the referral path (`referral.py`, schema v1.2, the `refer()` hook and `ui/referral_screen.py`) is now wired on this branch: see [NOTE_FOR_DUHA.md](NOTE_FOR_DUHA.md). The sections below describe the handoff as it was written; where they say `referral.py` or schema v1.1 is pending, the note supersedes them. D1-D5 are still open.
 
 Everything below was checked against the current source code and a fresh test run.
 
