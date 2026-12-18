@@ -58,7 +58,7 @@ __all__ = [
 
 
 class InvalidNoteError(ValueError):
-    """The note is missing, malformed, or has no plan section.
+    """The note is missing, malformed, or not a valid note.
 
     ``issues`` holds JSON pointers and messages only, never note text (it may
     contain patient data).
@@ -107,7 +107,11 @@ def load_note(path: str | Path) -> dict[str, Any]:
 
 
 def _check_note(note: Any) -> list[dict[str, Any]]:
-    """Validate an approved note; return its plan sections."""
+    """Validate an approved note; return its plan sections (possibly none).
+
+    A note without a plan section is valid (P2 omits empty sections). It gives
+    ``no_explicit_services``, like a plan without doctor statements.
+    """
     if not isinstance(note, dict):
         raise InvalidNoteError("the note must be a JSON object")
     issues = validate("note", note)  # the shared note schema + semantic rules (unique statement ids)
@@ -119,10 +123,7 @@ def _check_note(note: Any) -> list[dict[str, Any]]:
         raise InvalidNoteError("statement ids must be integers", ("/sections: statement id is not an integer",))
     if note["status"] != "approved":
         raise NoteNotApprovedError("referral suggestions need a note approved by the doctor")
-    plans = [section for section in note["sections"] if section["name"] == "plan"]
-    if not plans:
-        raise InvalidNoteError("the approved note has no plan section")
-    return plans
+    return [section for section in note["sections"] if section["name"] == "plan"]
 
 
 # --------------------------------------------------------------------------

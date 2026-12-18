@@ -1160,13 +1160,14 @@ class ReferralInputTests(ReferralAgentTestCase):
                 with self.assertRaises(InvalidNoteError):
                     self.suggest(note)
 
-    def test_missing_plan_section_is_rejected(self):
+    def test_missing_plan_section_gives_no_explicit_services(self):
+        # Only the plan is read: a doctor statement in another section never becomes a referral.
         history = [{"name": "history", "statements": [
             {"id": 1, "text": "ECG last year", "kind": "doctor_statement", "source_ids": [1]}]}]
         note = approved_note([("doctor_statement", "x")], history)
         note["sections"] = history
-        with self.assertRaises(InvalidNoteError):
-            self.suggest(note)
+        result = self.suggest(note)
+        self.assertEqual((result["status"], result["items"]), ("no_explicit_services", []))
 
     def test_empty_plan(self):
         note = self.doctor_plan("ECG")
@@ -1487,7 +1488,7 @@ class ErrorPrivacyTests(ReferralAgentTestCase):
         no_plan = self.doctor_plan("ECG")
         no_plan["sections"] = [{"name": "history", "statements": [
             {"id": 1, "text": SECRET, "kind": "doctor_statement", "source_ids": [1]}]}]
-        self.assertNoSecret(InvalidNoteError, self.suggest, no_plan)
+        self.assertNotIn(SECRET, json.dumps(self.suggest(no_plan), ensure_ascii=False))  # no error now; no text either
 
     def test_selection_errors_do_not_leak_text(self):
         note = self.doctor_plan(SECRET + " ECG")
@@ -1909,6 +1910,64 @@ class SecurityLimitationTests(SecurityTestCase):
         selection["codes"][0]["code"] = "CHANGED-AFTER-CHECK"
         self.assertEqual(selection["codes"][0]["code"], "CHANGED-AFTER-CHECK")  # the earlier [] cannot reflect this
         self.assertIn("code_not_in_catalog", check_before_confirmation(selection, self.note))  # only a new check sees it
+
+
+
+# --------------------------------------------------------------------------
+# Notes with nothing to refer: no plan section, or no plan doctor statement
+# --------------------------------------------------------------------------
+class NoExplicitServicesTests(ReferralAgentTestCase):
+    """P2 omits empty sections, so an approved note may have no plan at all."""
+
+    @staticmethod
+    def without_plan() -> dict:
+        note = approved_note([("doctor_statement", "ECG")], [{"name": "chief_complaint", "statements": [
+            {"id": 1, "text": "Patient reports knee pain for two weeks", "kind": "patient_statement",
+             "source_ids": [1]}]}])
+        note["sections"] = [s for s in note["sections"] if s["name"] != "plan"]
+        return note
+
+    @staticmethod
+    def plan_without_doctor_statement() -> dict:
+        return approved_note([("suggestion", "ECG"), ("patient_statement", "בקשה ל-CT")])
+
+    def cases(self) -> dict:
+        return {"no plan section": self.without_plan(),
+                "no plan doctor_statement": self.plan_without_doctor_statement()}
+
+    def test_gives_no_explicit_services_instead_of_an_error(self):
+        for label, note in self.cases().items():
+            with self.subTest(label):
+                from core.validate_schemas import validate
+                self.assertEqual(validate("note", note), [])
+                result = self.suggest(note)
+                self.assertEqual(result["status"], "no_explicit_services")
+                self.assertEqual(result["items"], [])
+                self.assertEqual(result["encounter_id"], note["encounter_id"])
+
+    def test_guardrails_accept_the_output_and_refuse_selections(self):
+        for label, note in self.cases().items():
+            with self.subTest(label):
+                result = self.suggest(note)
+                self.assertEqual(check_suggestions(note, result), [])
+                forged = json.loads(json.dumps(result))
+                forged["status"] = "found"
+                self.assertEqual(check_suggestions(note, forged), ["suggestions_differ_from_catalog"])
+                with self.assertRaises(SelectionError):
+                    self.select(note, 10, "svc_ecg")
+                selection = self.select(self.doctor_plan("ECG"), 10, "svc_ecg")
+                self.assertEqual(check_selection(selection, note), ["selection_not_allowed"])
+
+    def test_unapproved_or_invalid_notes_are_still_refused(self):
+        draft = self.without_plan()
+        draft["status"] = "draft"
+        draft.pop("approval")
+        with self.assertRaises(NoteNotApprovedError):
+            self.suggest(draft)
+        invalid = self.without_plan()
+        invalid["sections"] = []
+        with self.assertRaises(InvalidNoteError):
+            self.suggest(invalid)
 
 
 if __name__ == "__main__":

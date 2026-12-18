@@ -292,13 +292,13 @@ The result is always **pending**:
 | `needs_review` | suggestion item, manual search | conflicting detail or negation | **no**; cannot be selected |
 | `not_found` | suggestion item, manual search | no catalog service | **no** |
 | `candidates` | manual search | partial typing only | **no** until selected |
-| `no_explicit_services` | suggestions | the plan has no doctor statements | — |
+| `no_explicit_services` | suggestions | no plan section, or a plan without doctor statements | — |
 
 The overall suggestion status is `needs_review` > `found` > `not_found`.
 
 | Exception | When |
 |---|---|
-| `InvalidNoteError` (`.issues`: JSON pointers + messages) | unreadable / non-UTF-8 / non-JSON file, schema-invalid note, no plan section |
+| `InvalidNoteError` (`.issues`: JSON pointers + messages) | unreadable / non-UTF-8 / non-JSON file, schema-invalid note, non-integer statement ids |
 | `NoteNotApprovedError` | `draft` or `rejected` note |
 | `SelectionError` | a selection that was not offered, needs review, or lacks explicit ids |
 | `CatalogError` | `services.db` missing, unreadable or of another schema version |

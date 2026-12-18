@@ -60,7 +60,7 @@ services.db ──(read-only)──> search_tool.Catalog ──> search_tool (ma
 | Runtime access | `search_tool.Catalog.load` | Opens the database read-only (`mode=ro` URI plus `PRAGMA query_only=ON`), uses parameterized queries, and closes the connection explicitly. It loads into an **immutable** in-memory catalog: frozen dataclasses, tuples, and `MappingProxyType` for names and codes. `default_catalog()` is cached. |
 | Normalization | `normalization.py` | Applies NFKC, lower-case, and removes Arabic diacritics and tatweel and Hebrew niqqud. It also unifies letter variants (alef forms, ة→ه, ى→ي, Hebrew final letters) and collapses whitespace. |
 | Search engine | `search_tool.py` | Token-sequence matching with Arabic and Hebrew prefix handling. Each service has conservative **conflict rules** (e.g. contrast for 70551, child for adult TTE). **Contextual negation** is applied per clause (e.g. "לא נדרש CT"). Partial typing is completed only in manual search, and only as code-less `candidates`. |
-| Referral Agent | `referral_agent.py` | Validates the note: shared `note.schema.json`, approved status, a plan section, and integer statement ids. It builds the suggestions per statement and creates the **pending** doctor selections. |
+| Referral Agent | `referral_agent.py` | Validates the note: shared `note.schema.json`, approved status, and integer statement ids. A note without a plan, or without plan doctor statements, gives `no_explicit_services`. It builds the suggestions per statement and creates the **pending** doctor selections. |
 | Guardrails | `guardrails.py` | Three plain functions, one per agreed checkpoint. Each recomputes the expected output and returns sorted static reason codes. They never raise and never include text. |
 | Scenario runner | `run_scenarios.py` plus `scenarios/*.json` | Runs 8 synthetic end-to-end scenarios and prints a PASS/FAIL report showing ids only. The report covers the note in, the suggestions out, the doctor selections, the manual searches and the three guardrails. Run it with `python -m services_guide.run_scenarios`. |
 
@@ -110,7 +110,7 @@ production, omit it**: the default is the trusted, read-only `services.db`.
 * `needs_review` entries carry **no codes**.
 
 **Raises:**
-* `InvalidNoteError`: the note is schema-invalid, has no plan, or has non-integer statement ids. Its `.issues` holds JSON pointers only.
+* `InvalidNoteError`: the note is schema-invalid or has non-integer statement ids. Its `.issues` holds JSON pointers only.
 * `NoteNotApprovedError`: the note is not approved.
 * `CatalogError`: the database is missing, unreadable or of the wrong version.
 
