@@ -2371,7 +2371,7 @@ KNEE_MRI_ORDER = "بطلب تصوير رنين مغناطيسي للركبة."
 KNEE_XRAY_ORDER = "رح أطلب صورة أشعة للركبة"
 
 
-class OrchestratorReferralHookTests(OrchestratorTestCase):
+class ReferralChainBase(OrchestratorTestCase):
     """The real P2 drafter and the real build_referral behind the real orchestrator.
 
     The orchestrator is built directly: the shared harness wraps modules in a counter that
@@ -2419,6 +2419,8 @@ class OrchestratorReferralHookTests(OrchestratorTestCase):
     def plan_statements(enc) -> list[dict]:
         return [st for sec in enc.note["sections"] if sec["name"] == "plan" for st in sec["statements"]]
 
+
+class OrchestratorReferralHookTests(ReferralChainBase):
     # -- the whole chain ----------------------------------------------------------
     def test_the_chain_transcript_note_referral(self):
         for form17, handoff, next_step in ((False, 1, "referral_ready"), (True, 3, "secretary")):
@@ -2562,3 +2564,203 @@ class OrchestratorReferralHookTests(OrchestratorTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ==========================================================================
+# Referral screen (ui/referral_screen.py), driven through a recording stand-in for streamlit
+# ==========================================================================
+import types  # noqa: E402
+
+
+class _Rerun(Exception):
+    """What ``st.rerun`` does in the stand-in: stop the script."""
+
+
+class FakeStreamlit(types.ModuleType):
+    """Records what the screen shows and returns the widget values a test chose.
+
+    This is a stand-in, not streamlit: it proves the screen's logic and what it passes to the
+    orchestrator, not how it looks. ``streamlit`` is not installed on every machine.
+    """
+
+    def __init__(self, *, clicked=(), radios=None, query=""):
+        super().__init__("streamlit")
+        self.shown: list[tuple[str, str]] = []
+        self.clicked, self.radios, self.query = set(clicked), radios or {}, query
+        self.radio_calls: list[dict] = []
+
+    def text(self, text="", *a, **k):
+        self.shown.append(("text", str(text)))
+
+    def caption(self, text="", *a, **k):
+        self.shown.append(("caption", str(text)))
+
+    def subheader(self, text="", *a, **k):
+        self.shown.append(("subheader", str(text)))
+
+    def info(self, text="", *a, **k):
+        self.shown.append(("info", str(text)))
+
+    def warning(self, text="", *a, **k):
+        self.shown.append(("warning", str(text)))
+
+    def success(self, text="", *a, **k):
+        self.shown.append(("success", str(text)))
+
+    def error(self, text="", *a, **k):
+        self.shown.append(("error", str(text)))
+
+    def text_input(self, label, **kwargs):
+        return self.query
+
+    def radio(self, label, options, **kwargs):
+        options = list(options)
+        self.radio_calls.append({"options": options, **kwargs})
+        key = kwargs["key"].split("_")[1]  # referral_service_<id> / referral_form17_<id>
+        if key in self.radios:
+            return self.radios[key]
+        index = kwargs.get("index", 0)  # like streamlit: the preselected option, or nothing
+        return options[index] if index is not None else None
+
+    def button(self, label, key=None, **kwargs):
+        return key.split("_")[1] in self.clicked  # referral_create_<id> / referral_none_<id>
+
+    def columns(self, n):
+        return [contextlib.nullcontext() for _ in range(n)]
+
+    def rerun(self):
+        raise _Rerun
+
+    def messages(self, kind):
+        return [t for k, t in self.shown if k == kind]
+
+
+import contextlib  # noqa: E402
+
+
+class ReferralScreenTests(ReferralChainBase):
+    """The screen with the real orchestrator, the real build_referral and the real catalog."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        from ui import referral_screen
+        self.screen = referral_screen
+
+    def run_screen(self, orch, enc, *, lang="en", **fake_args):
+        fake = FakeStreamlit(**fake_args)
+        state = {layout.KEY_ENCOUNTER: enc, layout.KEY_DOCTOR: self.dr}
+        ctx = layout.ScreenContext(tr=Translator(lang), orchestrator=orch, audit=self.audit, state=state)
+        rerun = False
+        with mock.patch.dict(sys.modules, {"streamlit": fake}):
+            try:
+                self.screen.render(ctx)
+            except _Rerun:
+                rerun = True
+        return fake, ctx, rerun
+
+    def test_suggestion_shows_its_code_as_unverified(self):
+        orch = self.orchestrator()
+        enc = self.approved_encounter(orch)
+        fake, _, _ = self.run_screen(orch, enc)
+        line = next(t for t in fake.messages("text") if "73721" in t)
+        self.assertIn("MOH 73721", line)
+        self.assertIn("unverified", line)
+        self.assertNotIn("verified)", line.replace("unverified)", ""))
+        self.assertEqual(self.plan_statements(enc)[0]["text"] in fake.messages("text"), True)
+
+    def test_form17_has_no_default_and_the_step_refuses_without_an_answer(self):
+        orch = self.orchestrator()
+        enc = self.approved_encounter(orch)
+        fake, ctx, rerun = self.run_screen(orch, enc, clicked={"create"})
+        form17 = next(c for c in fake.radio_calls if c["key"].startswith("referral_form17_"))
+        self.assertIsNone(form17["index"])
+        self.assertFalse(rerun)
+        self.assertEqual(ctx.encounter.state, State.NOTE_APPROVED)
+        self.assertIn(Translator("en").t("reason.form17_answer_required"), fake.messages("error")[0])
+
+    def test_the_answers_reach_build_referral_and_the_result_is_shown(self):
+        for answer, shown_key, step in (("yes", "referral.go_secretary", "warning"), ("no", "referral.ready", "success")):
+            with self.subTest(answer=answer):
+                orch = self.orchestrator()
+                self.received.clear()
+                enc = self.approved_encounter(orch)
+                _, ctx, rerun = self.run_screen(orch, enc, clicked={"create"}, radios={"form17": answer})
+                self.assertTrue(rerun)
+                self.assertEqual(ctx.encounter.state, State.REFERRAL_READY)
+                self.assertEqual(self.received[-1][1], {"service_id": "svc_mri_knee", "needs_form17": answer == "yes"})
+                for lang in ("ar", "en", "he"):
+                    fake, _, _ = self.run_screen(orch, ctx.encounter, lang=lang)
+                    self.assertEqual(fake.messages(step), [Translator(lang).t(shown_key)])
+                    self.assertTrue(any("73721" in t for t in fake.messages("text")))
+
+    def test_the_card_never_shows_a_made_up_value(self):
+        orch = self.orchestrator()
+        enc = self.approved_encounter(orch)
+        _, ctx, _ = self.run_screen(orch, enc, clicked={"create"}, radios={"form17": "no"})
+        fake, _, _ = self.run_screen(orch, ctx.encounter, lang="ar")
+        card = [t for t in fake.messages("text") if "عند السكرتيرة" in t]
+        self.assertEqual(len(card), 4 + 1)  # four card fields and the location
+        self.assertFalse([t for t in fake.messages("text") if re.search(r"\d+\s*(₪|ILS|שקל|شيكل)", t)])
+
+    def test_two_orders_need_a_pick_and_nothing_is_preselected(self):
+        orch = self.orchestrator(KNEE_MRI_ORDER, KNEE_XRAY_ORDER)
+        enc = self.approved_encounter(orch)
+        fake, ctx, rerun = self.run_screen(orch, enc, clicked={"create"}, radios={"form17": "no"})
+        service = next(c for c in fake.radio_calls if c["key"].startswith("referral_service_"))
+        self.assertEqual(sorted(service["options"]), ["svc_mri_knee", "svc_xray_knee"])
+        self.assertIsNone(service["index"])
+        self.assertFalse(rerun)
+        self.assertIn(Translator("en").t("reason.service_multiple"), fake.messages("error")[0])
+        _, ctx, rerun = self.run_screen(orch, enc, clicked={"create"},
+                                        radios={"form17": "no", "service": "svc_xray_knee"})
+        self.assertTrue(rerun)
+        self.assertEqual(ctx.encounter.referral["service"]["codes"][0]["code"], "73560")
+
+    def test_manual_search_offers_a_service_the_plan_did_not_name(self):
+        orch = self.orchestrator()
+        enc = self.approved_encounter(orch)
+        fake, _, _ = self.run_screen(orch, enc, query="צילום ברך")
+        service = next(c for c in fake.radio_calls if c["key"].startswith("referral_service_"))
+        self.assertIn("svc_xray_knee", service["options"])
+        _, ctx, rerun = self.run_screen(orch, enc, query="צילום ברך", clicked={"create"},
+                                        radios={"form17": "no", "service": "svc_xray_knee"})
+        self.assertTrue(rerun)
+        self.assertEqual(ctx.encounter.referral["service"]["service_id"], "svc_xray_knee")
+
+    def test_both_buttons_at_once_do_nothing(self):
+        orch = self.orchestrator()
+        enc = self.approved_encounter(orch)
+        fake, ctx, rerun = self.run_screen(orch, enc, clicked={"create", "none"}, radios={"form17": "no"})
+        self.assertFalse(rerun)
+        self.assertEqual(ctx.encounter.state, State.NOTE_APPROVED)
+        self.assertIn(Translator("en").t("reason.invalid_decision"), fake.messages("error")[0])
+
+    def test_no_referral_needed_completes_through_the_orchestrator(self):
+        orch = self.orchestrator()
+        enc = self.approved_encounter(orch)
+        _, ctx, rerun = self.run_screen(orch, enc, clicked={"none"})
+        self.assertTrue(rerun)
+        self.assertEqual(ctx.encounter.state, State.COMPLETED)
+
+    def test_before_approval_the_screen_offers_nothing(self):
+        orch = self.orchestrator()
+        enc = self.started(orch)
+        fake, _, _ = self.run_screen(orch, enc, clicked={"create"})
+        self.assertEqual(fake.radio_calls, [])
+        self.assertEqual(fake.messages("info"), [Translator("en").t("referral.approve_first")])
+
+    def test_the_screen_renders_no_markdown_or_html_and_a_crash_shows_no_text(self):
+        source = Path(self.screen.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("unsafe_allow_html", source)
+        self.assertFalse(re.search(r"st\.(markdown|write|html)\(", source))
+
+        def crashing(note, transcript, **kwargs):
+            raise ValueError(note["sections"][0]["statements"][0]["text"])  # carries note text
+        orch = self.orchestrator(referrals=crashing)
+        enc = self.approved_encounter(orch)
+        fake, ctx, rerun = self.run_screen(orch, enc, clicked={"create"}, radios={"form17": "no"})
+        self.assertFalse(rerun)
+        self.assertEqual(ctx.encounter.state, State.NOTE_APPROVED)
+        shown = " ".join(t for _, t in fake.shown if t not in fake.messages("text"))
+        self.assertNotIn(self.plan_statements(enc)[0]["text"], " ".join(fake.messages("error")))
+        self.assertTrue(shown)
