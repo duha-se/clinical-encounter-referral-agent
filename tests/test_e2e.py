@@ -13,13 +13,14 @@ class EndToEndTests(OrchestratorTestCase):
     def test_happy_path_audit_trail_and_privacy(self):
         orch = self.build()
         enc = self.started(orch)
-        for step in (orch.draft_note, lambda e: orch.decide_note(e, "approved", self.dr), orch.refer):
+        for step in (orch.draft_note, lambda e: orch.review_suggestion(e, 2, "accepted", self.dr), lambda e: orch.decide_note(e, "approved", self.dr), orch.refer):
             self.assertTrue(step(enc).ok)
         self.assertEqual(enc.state, State.REFERRAL_READY)
-        self.assertEqual(self.event_types(), ["transcript_created", "note_drafted", "note_approved", "referral_created"])
+        self.assertEqual(self.event_types(), ["consent_recorded", "transcript_created", "note_drafted", "suggestion_reviewed",
+                                              "note_approved", "referral_created"])
         status = self.audit.verify_chain()
-        self.assertEqual((status.ok, status.checked), (True, 4))
-        approved = self.audit.events(EID)[2]
+        self.assertEqual((status.ok, status.checked), (True, 6))
+        approved = next(e for e in self.audit.events(EID) if e.event_type == "note_approved")
         self.assertEqual((approved.actor, approved.source_ids), ("dr_levi", (1, 2)))
         # No patient text may reach the audit log.
         leaked = [seg["text"] for seg in valid_transcript()["segments"]]
@@ -47,11 +48,12 @@ class EndToEndTests(OrchestratorTestCase):
         self.assertTrue(orch.correct_segment(enc, 1, "عندي وجع بالركبة اليسرى", self.dr).ok)
         self.assertEqual((enc.state, enc.note), (State.TRANSCRIBED, None))      # stale note discarded
         self.assertTrue(orch.draft_note(enc).ok)
+        self.assertTrue(orch.review_suggestion(enc, 2, "accepted", self.dr).ok)
         self.assertTrue(orch.decide_note(enc, "approved", self.dr).ok)
         self.assertTrue(orch.refer(enc).ok)
         self.assertEqual(self.event_types(), [
-            "transcript_created", "note_drafted", "guardrail_blocked", "segment_corrected",
-            "note_invalidated", "note_drafted", "note_approved", "referral_created"])
+            "consent_recorded", "transcript_created", "note_drafted", "guardrail_blocked", "segment_corrected",
+            "note_invalidated", "note_drafted", "suggestion_reviewed", "note_approved", "referral_created"])
         self.assertTrue(self.audit.verify_chain().ok)
 
     def test_drafter_outage_then_recovery(self):
@@ -66,7 +68,7 @@ class EndToEndTests(OrchestratorTestCase):
         result = orch.draft_note(enc)
         self.assertEqual((result.ok, result.reasons, enc.state), (False, ("module_failed:note_drafter",), State.TRANSCRIBED))
         self.assertTrue(orch.draft_note(enc).ok)  # doctor retries later
-        self.assertEqual(self.event_types(), ["transcript_created", "module_failed", "note_drafted"])
+        self.assertEqual(self.event_types(), ["consent_recorded", "transcript_created", "module_failed", "note_drafted"])
 
     def test_no_referral_path(self):
         orch = self.build()
@@ -78,8 +80,8 @@ class EndToEndTests(OrchestratorTestCase):
         orch = self.build()
         a, b = self.started(orch, "enc_a"), self.started(orch, "enc_b")
         orch.draft_note(a)
-        self.assertEqual(self.event_types("enc_a"), ["transcript_created", "note_drafted"])
-        self.assertEqual(self.event_types("enc_b"), ["transcript_created"])
+        self.assertEqual(self.event_types("enc_a"), ["consent_recorded", "transcript_created", "note_drafted"])
+        self.assertEqual(self.event_types("enc_b"), ["consent_recorded", "transcript_created"])
         self.assertEqual((a.transcript["encounter_id"], b.transcript["encounter_id"]), ("enc_a", "enc_b"))
         self.assertTrue(self.audit.verify_chain().ok)
 
@@ -93,7 +95,8 @@ class EndToEndTests(OrchestratorTestCase):
         raw.execute("UPDATE audit_events SET actor='someone_else' WHERE event_type='note_approved'")
         raw.commit()
         status = self.audit.verify_chain()
-        self.assertEqual((status.ok, status.broken_at), (False, 3))
+        approved_id = next(e.id for e in self.audit.events(EID) if e.event_type == "note_approved")
+        self.assertEqual((status.ok, status.broken_at), (False, approved_id))
 
 
 HOSTILE = ["'); DROP TABLE audit_events; --", "<script>alert(1)</script>", "\u202e reversed \u202c", "{0} {name} %s ${x}", "../../etc/passwd"]
@@ -114,7 +117,7 @@ class MultilingualAndHostileInputTests(OrchestratorTestCase):
 
         orch = self.build(transcriber=transcriber, drafter=drafter)
         enc = self.started(orch)
-        for step in (orch.draft_note, lambda e: orch.decide_note(e, "approved", self.dr), orch.refer):
+        for step in (orch.draft_note, lambda e: orch.review_suggestion(e, 2, "accepted", self.dr), lambda e: orch.decide_note(e, "approved", self.dr), orch.refer):
             self.assertTrue(step(enc).ok)
         self.assertEqual((enc.note["language"], enc.state), ("en", State.REFERRAL_READY))
 
@@ -136,6 +139,7 @@ class MultilingualAndHostileInputTests(OrchestratorTestCase):
         self.assertTrue(orch.draft_note(enc).ok)
         self.assertTrue(orch.correct_segment(enc, 0, HOSTILE[0], self.dr).ok)
         self.assertTrue(orch.draft_note(enc).ok)
+        self.assertTrue(orch.review_suggestion(enc, 2, "accepted", self.dr).ok)
         self.assertTrue(orch.decide_note(enc, "approved", self.dr).ok)
         self.assertTrue(orch.refer(enc).ok)
         raw = self.audit_text()
@@ -151,8 +155,8 @@ class MultilingualAndHostileInputTests(OrchestratorTestCase):
                 doc["segments"][0]["text"] = "a" * n
                 return doc
             return transcriber
-        self.assertTrue(self.build(transcriber=long_text(4000)).start(EID, "visit.wav").ok)
-        self.assertFalse(self.build(transcriber=long_text(4001)).start(EID, "visit.wav").ok)
+        self.assertTrue(self.build(transcriber=long_text(4000)).start(EID, "visit.wav", consent=True, recorded_by="dr_levi").ok)
+        self.assertFalse(self.build(transcriber=long_text(4001)).start(EID, "visit.wav", consent=True, recorded_by="dr_levi").ok)
 
     def test_extra_fields_from_any_module_are_blocked(self):
         def with_extra(factory):
@@ -162,7 +166,7 @@ class MultilingualAndHostileInputTests(OrchestratorTestCase):
                 return doc
             return wrapper
 
-        self.assertFalse(self.build(transcriber=with_extra(mock_transcriber)).start(EID, "visit.wav").ok)
+        self.assertFalse(self.build(transcriber=with_extra(mock_transcriber)).start(EID, "visit.wav", consent=True, recorded_by="dr_levi").ok)
         orch = self.build(drafter=with_extra(mock_note_drafter))
         self.assertFalse(orch.draft_note(self.started(orch)).ok)
         orch = self.build(referrals=with_extra(mock_referral_service))
@@ -178,6 +182,7 @@ class RejectionLoopTests(OrchestratorTestCase):
             self.assertTrue(orch.draft_note(enc).ok)
             self.assertTrue(orch.decide_note(enc, "rejected", self.dr).ok)
         self.assertTrue(orch.draft_note(enc).ok)
+        self.assertTrue(orch.review_suggestion(enc, 2, "accepted", self.dr).ok)
         self.assertTrue(orch.decide_note(enc, "approved", self.dr).ok)
         self.assertTrue(orch.refer(enc).ok)
         self.assertEqual(self.event_types().count("note_rejected"), 2)
@@ -195,8 +200,9 @@ class ConcurrentEncountersTests(OrchestratorTestCase):
         def run(n: int) -> None:
             eid = f"enc_t{n}"
             try:
-                enc = orch.start(eid, "visit.wav").encounter
-                oks = [orch.draft_note(enc).ok, orch.decide_note(enc, "approved", doctors[n]).ok, orch.refer(enc).ok]
+                enc = orch.start(eid, "visit.wav", consent=True, recorded_by="dr_levi").encounter
+                oks = [orch.draft_note(enc).ok, orch.review_suggestion(enc, 2, "accepted", doctors[n]).ok,
+                       orch.decide_note(enc, "approved", doctors[n]).ok, orch.refer(enc).ok]
                 outcomes[eid] = oks + [enc.state == State.REFERRAL_READY, enc.referral["encounter_id"] == eid]
             except Exception as exc:  # pragma: no cover - reported below
                 errors.append(exc)
@@ -210,7 +216,9 @@ class ConcurrentEncountersTests(OrchestratorTestCase):
         self.assertEqual(len(outcomes), 8)
         self.assertTrue(all(all(v) for v in outcomes.values()), outcomes)
         for n in range(8):
-            self.assertEqual(self.event_types(f"enc_t{n}"), ["transcript_created", "note_drafted", "note_approved", "referral_created"])
-            self.assertEqual(self.audit.events(f"enc_t{n}")[2].actor, f"dr_{n}")
+            self.assertEqual(self.event_types(f"enc_t{n}"), ["consent_recorded", "transcript_created", "note_drafted",
+                                                             "suggestion_reviewed", "note_approved", "referral_created"])
+            approved = next(e for e in self.audit.events(f"enc_t{n}") if e.event_type == "note_approved")
+            self.assertEqual(approved.actor, f"dr_{n}")
         status = self.audit.verify_chain()
-        self.assertEqual((status.ok, status.checked), (True, 32))
+        self.assertEqual((status.ok, status.checked), (True, 48))

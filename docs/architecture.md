@@ -24,8 +24,9 @@ flowchart LR
 ```mermaid
 stateDiagram-v2
     [*] --> CREATED
-    CREATED --> TRANSCRIBED: start
+    CREATED --> TRANSCRIBED: start (needs the patient's consent)
     TRANSCRIBED --> NOTE_DRAFTED: draft_note
+    NOTE_DRAFTED --> NOTE_DRAFTED: review_suggestion / edit_statement
     NOTE_DRAFTED --> NOTE_APPROVED: decide_note(approved)
     NOTE_DRAFTED --> NOTE_REJECTED: decide_note(rejected)
     NOTE_REJECTED --> NOTE_DRAFTED: draft_note
@@ -38,6 +39,11 @@ stateDiagram-v2
 * A blocked or failed step changes **nothing** and returns `StepResult(ok=False, reasons=...)`.
 * Reasons are static codes (never patient text); `ui.layout.explain_reasons` localizes them.
 * An approved note is frozen: corrections are rejected afterwards.
+* **Consent:** `start(..., consent=True, recorded_by=...)` is keyword-only. Without exactly `True` nothing is read or sent to a
+  module; with it, a `consent_recorded` event is written before the transcriber is called.
+* **Doctor review:** every suggestion carries `references` and a `review_status` (`pending` from the module). The doctor
+  accepts or rejects each one (`review_suggestion`) and can rewrite any sentence (`edit_statement`, flagged `edited`; an edited
+  suggestion returns to `pending`). Approval is blocked while any suggestion is pending.
 * `correct_segment`, `decide_note` and `complete_without_referral` take a `decided_by` label (letters, digits and `._@-`).
   It is recorded as the actor in the audit log. An invalid label is rejected with `invalid_decided_by`.
   Start, draft and refer are system steps and need no label. The label identifies, it does not authenticate (see section 10).
@@ -49,9 +55,10 @@ stateDiagram-v2
 | Guardrail | Checkpoint | Rule |
 |---|---|---|
 | `schema_consistency` | all | Documents match their schema; unique ids; `end >= start`; note `source_ids` exist in the transcript; one `encounter_id` everywhere; required documents present |
-| `draft_is_unapproved` | after draft | A drafted note must be a plain draft (no status or approval set by a module) |
+| `draft_is_unapproved` | after draft | A drafted note must be a plain draft: no approval, no pre-reviewed suggestion, no `edited` flag set by a module |
 | `speaker_attribution` | any note | A `patient_statement` may not cite only doctor segments, nor a `doctor_statement` only patient segments |
 | `low_confidence_uncorrected` | before approval | Block approval while a cited segment has `confidence < 0.6` and `corrected = false`. Segments without a confidence value are not flagged |
+| `suggestions_unreviewed` | before approval | Block approval while any suggestion is still `pending` (a missing status counts as pending) |
 | `referral_requires_approved_note` | before referral | The note must be approved with an approval record. `doctor_approved` in the referral is set by code, the module's value is discarded |
 
 ## 4. Contracts
@@ -63,8 +70,8 @@ input values in its messages.
 | File | Owner | Key fields |
 |---|---|---|
 | `transcript.schema.json` | Person 1 | `segments[]`: `id`, `start`, `end`, `text`, `lang`, `corrected`, optional `speaker`, `confidence` |
-| `note.schema.json` | Person 2 | `language` (`he`/`en`), `status`, optional `approval{decided_by, decided_at}`, `sections[].statements[]` with `kind` and `source_ids` |
-| `referral.schema.json` | Person 3 | `service`, `needs_form17`, `copay`, `handoff_type` 1/2/3 (2 needs `booking_contact`, 3 needs `required_actions`), `patient_instructions_ar` |
+| `note.schema.json` | Person 2 | `language` (`he`/`en`), `status`, optional `approval{decided_by, decided_at}`, `sections[].statements[]` with `kind`, `source_ids`; suggestions also carry `references` and `review_status`; v1.1 |
+| `referral.schema.json` | Person 3 | v1.1: `service{codes per authority, locations, names}`, `needs_form17`, `copay`, `support[]`, `handoff_type` 1/2/3 (2 needs `booking_contact`, 3 needs `required_actions`), `patient_card` (where to book, what to bring, how much, who confirms coverage and the appointment) |
 
 ## 5. Audit log
 
@@ -73,7 +80,7 @@ event_type, actor, details, source_ids)`. Triggers reject `UPDATE` and `DELETE`;
 removals and reordering even if a trigger is bypassed. Writers use `BEGIN IMMEDIATE`, all statements are
 parameterized, and `details` holds ids, counts, codes and hashes only.
 
-Events: `transcript_created`, `segment_corrected`, `note_invalidated`, `note_drafted`, `note_approved`,
+Events: `consent_recorded`, `transcript_created`, `segment_corrected`, `statement_edited`, `suggestion_reviewed`, `note_invalidated`, `note_drafted`, `note_approved`,
 `note_rejected`, `referral_created`, `completed_without_referral`, `guardrail_blocked`, `step_rejected`,
 `module_failed`. **Every step produces at least one event, and a step whose audit write fails does not happen.**
 
@@ -106,6 +113,7 @@ code and tables stay left-to-right.
 * **End to end:** full flows, block-then-recover, outage-then-retry, hostile text, parallel encounters, tamper detection.
 * **Randomized:** seeded operation sequences with injected module faults; after every step the safety invariants must hold and every step must be audited. A second test checks the fuzzer reaches every state.
 * **UI smoke:** `tests/test_app_smoke.py` drives `app.py` through language switching, the navigation guard and the doctor label (skipped when Streamlit is not installed).
+* **Fault injection:** `scripts/evaluate_e2e.py` injects 17 kinds of fault (self-approval, missing consent, bad sources, wrong speaker, extra fields, missing references, low-confidence or unreviewed approval, referral before approval, wrong-encounter referral, missing patient card, crashing and hanging modules, out-of-order calls, malformed doctor label, hostile text) and writes the results to `docs/evaluation.md`.
 * The safety rules were mutation-checked once by deliberately breaking each (approval guardrail, stale-note discard, approval flag, low-confidence block, audit ordering, `decided_by` check, timeout); the suite failed every time.
 
 ## 10. Known limitations

@@ -130,6 +130,13 @@ class NoteTests(SchemaCaseMixin, unittest.TestCase):
         ("blank statement", _set(" ", "sections", 0, "statements", 0, "text")),
         ("draft carrying approval", _set({"decided_by": "dr", "decided_at": "2026-12-07T10:00:00Z"}, "approval")),
         ("unknown status", _set("final", "status")),
+        ("suggestion without references", _del("sections", 1, "statements", 0, "references")),
+        ("empty references", _set([], "sections", 1, "statements", 0, "references")),
+        ("blank reference", _set([" "], "sections", 1, "statements", 0, "references")),
+        ("references on a patient statement", _set(["x"], "sections", 0, "statements", 0, "references")),
+        ("review status on a patient statement", _set("accepted", "sections", 0, "statements", 0, "review_status")),
+        ("unknown review status", _set("maybe", "sections", 1, "statements", 0, "review_status")),
+        ("edited is not a boolean", _set("yes", "sections", 0, "statements", 0, "edited")),
     ]
 
     def test_suggestion_may_have_no_sources(self):
@@ -171,8 +178,22 @@ class ReferralTests(SchemaCaseMixin, unittest.TestCase):
     factory = staticmethod(valid_referral)
     invalid_cases = [
         ("string doctor_approved", _set("true", "doctor_approved")),
-        ("missing instructions", _del("patient_instructions_ar")),
-        ("blank instructions", _set("  ", "patient_instructions_ar")),
+        ("missing patient card", _del("patient_card")),
+        ("blank where to book", _set("  ", "patient_card", "where_to_book")),
+        ("nothing to bring", _set([], "patient_card", "what_to_bring")),
+        ("missing coverage confirmation", _del("patient_card", "coverage_confirmed_by")),
+        ("missing appointment confirmation", _del("patient_card", "appointment_confirmed_by")),
+        ("missing support list", _del("support")),
+        ("bad support kind", _set("magic", "support", 0, "kind")),
+        ("blank support description", _set(" ", "support", 0, "description")),
+        ("missing codes", _del("service", "codes")),
+        ("empty codes", _set([], "service", "codes")),
+        ("bad authority", _set("Clalit Health", "service", "codes", 0, "authority")),
+        ("bad code", _set("../x", "service", "codes", 0, "code")),
+        ("no locations", _set([], "service", "locations")),
+        ("bad location language", _set(["fr"], "service", "locations", 0, "languages")),
+        ("old single code field", _set("MRI-0042", "service", "code")),
+        ("old instructions field", _set("text", "patient_instructions_ar")),
         ("missing hebrew name", _del("service", "name", "he")),
         ("bad service id", _set("svc id; DROP", "service", "service_id")),
         ("negative copay", _set(-1, "copay", "amount")),
@@ -182,6 +203,16 @@ class ReferralTests(SchemaCaseMixin, unittest.TestCase):
         ("extra key", _set(1, "extra")),
         ("string form17", _set("no", "needs_form17")),
     ]
+
+    def test_duplicate_authority_is_rejected(self):
+        doc = valid_referral()
+        doc["service"]["codes"].append({"authority": "clalit", "code": "OTHER-1"})
+        self.assertEqual([i.message for i in validate("referral", doc)], ["duplicate authority"])
+
+    def test_empty_support_list_is_fine(self):
+        doc = valid_referral()
+        doc["support"] = []
+        self.assertEqual(validate("referral", doc), [])
 
     def test_all_handoff_types_valid(self):
         for handoff in (1, 2, 3):

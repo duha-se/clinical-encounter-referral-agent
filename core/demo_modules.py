@@ -22,7 +22,7 @@ def demo_transcribe(encounter_id: str, audio_path: Path) -> dict[str, Any]:
 
 def demo_draft_note(transcript: dict[str, Any]) -> dict[str, Any]:
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "encounter_id": transcript["encounter_id"],
         "language": "he",
         "status": "draft",
@@ -30,7 +30,8 @@ def demo_draft_note(transcript: dict[str, Any]) -> dict[str, Any]:
             {"name": "chief_complaint", "statements": [
                 {"id": 1, "text": "כאב בברך כשבועיים", "kind": "patient_statement", "source_ids": [1]}]},
             {"name": "assessment", "statements": [
-                {"id": 2, "text": "Possible meniscal injury", "kind": "suggestion", "source_ids": []}]},
+                {"id": 2, "text": "Possible meniscal injury", "kind": "suggestion", "source_ids": [],
+                 "references": ["[synthetic] clinical guideline placeholder"], "review_status": "pending"}]},
             {"name": "plan", "statements": [
                 {"id": 3, "text": "MRI של הברך והפניה לאורתופד", "kind": "doctor_statement", "source_ids": [2]}]},
         ],
@@ -39,16 +40,25 @@ def demo_draft_note(transcript: dict[str, Any]) -> dict[str, Any]:
 
 def demo_build_referral(note: dict[str, Any], transcript: dict[str, Any]) -> dict[str, Any]:
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "encounter_id": note["encounter_id"],
         "doctor_approved": False,  # the orchestrator sets the real value
         "service": {
             "service_id": "svc_mri_knee",
-            "code": "MRI-0042",
             "name": {"ar": "تصوير رنين مغناطيسي للركبة", "en": "Knee MRI", "he": "MRI ברך"},
+            "codes": [{"authority": "clalit", "code": "MRI-0042"}, {"authority": "hospital", "code": "H-77-301"}],
+            "locations": [{"name": "مركز التصوير الطبي، القدس", "languages": ["ar", "he"]}],
         },
         "needs_form17": False,
         "copay": {"amount": 25.0, "currency": "ILS", "exempt": False},
+        "support": [{"kind": "accessible_transport", "description": "النقل المهيأ متاح عبر التأمين الوطني",
+                     "documents": ["بطاقة الهوية", "تقرير طبي"]}],
         "handoff_type": 1,
-        "patient_instructions_ar": "احجز الموعد بنفسك وأحضر التحويلة.",
+        "patient_card": {
+            "where_to_book": "اتصل بمركز التصوير الطبي واحجز الموعد بنفسك",
+            "what_to_bring": ["التحويلة", "بطاقة الصندوق"],
+            "how_much": "25 شيكل مشاركة ذاتية",
+            "coverage_confirmed_by": "الصندوق يؤكد التغطية",
+            "appointment_confirmed_by": "المركز يؤكد الموعد",
+        },
     }
