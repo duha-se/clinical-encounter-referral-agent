@@ -24,7 +24,6 @@ describe('navigation', () => {
     expect(heading()).toBe(en.transcriptTitle)
     expect(window.location.hash).toBe('#/transcript')
     expect(nav().getByRole('button', { name: en.navTranscript }).getAttribute('aria-current')).toBe('page')
-    expect(nav().getByRole<HTMLButtonElement>('button', { name: new RegExp(en.navReferral) }).disabled).toBe(true)
 
     await user.click(nav().getByRole('button', { name: en.navDraft }))
     expect(heading()).toBe(en.title)

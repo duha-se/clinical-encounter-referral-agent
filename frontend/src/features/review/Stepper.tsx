@@ -9,19 +9,29 @@ import { useDemoStore } from '../demo/DemoStore'
 export function Stepper() {
   const { t, lang } = useI18n()
   const { page } = useNavigation()
-  const open = useDemoStore().segments(lang).some(needsReview)
+  const store = useDemoStore()
+  const open = store.segments(lang).some(needsReview)
+  const approved = store.approved && !store.draftStale
 
-  const steps: { label: Key; status: Key; state: 'done' | 'current' | 'next' }[] = [
+  type Step = { label: Key; status: Key; state: 'done' | 'current' | 'next' }
+  const transcript: Step =
     page === 'transcript'
       ? { label: 'stepTranscript', status: 'stepDraftStatus', state: 'current' }
       : open
         ? { label: 'stepTranscript', status: 'statusPending', state: 'next' }
-        : { label: 'stepTranscript', status: 'stepTranscriptStatus', state: 'done' },
-    page === 'draft'
-      ? { label: 'stepDraft', status: 'stepDraftStatus', state: 'current' }
-      : { label: 'stepDraft', status: 'stepReferralStatus', state: 'next' },
-    { label: 'stepReferral', status: page === 'draft' ? 'stepReferralStatus' : 'stepLater', state: 'next' },
-  ]
+        : { label: 'stepTranscript', status: 'stepTranscriptStatus', state: 'done' }
+  const draft: Step = store.draftStale
+    ? { label: 'stepDraft', status: 'stepStale', state: page === 'draft' ? 'current' : 'next' }
+    : approved
+      ? { label: 'stepDraft', status: 'stepDemoApproved', state: 'done' }
+      : page === 'draft'
+        ? { label: 'stepDraft', status: 'stepDraftStatus', state: 'current' }
+        : { label: 'stepDraft', status: 'stepReferralStatus', state: 'next' }
+  const referral: Step =
+    page === 'referral'
+      ? { label: 'stepReferral', status: approved ? 'stepPreview' : 'refLocked', state: 'current' }
+      : { label: 'stepReferral', status: page === 'draft' ? 'stepReferralStatus' : 'stepLater', state: 'next' }
+  const steps = [transcript, draft, referral]
 
   return (
     <Card aria-label={t('progress')}>

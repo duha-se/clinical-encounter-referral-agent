@@ -5,6 +5,13 @@ import { languages } from '../../i18n/translations'
 import { useNavigation } from '../../navigation/Navigation'
 import { Badge } from '../ui/Badge'
 
+const crumbs = {
+  transcript: 'navTranscript',
+  draft: 'navDraft',
+  referral: 'navReferral',
+  audit: 'navAudit',
+} as const
+
 export function TopBar() {
   const { t, lang, locale, setLang } = useI18n()
   const { page } = useNavigation()
@@ -37,12 +44,16 @@ export function TopBar() {
       </div>
       <nav aria-label={t('breadcrumbs')} className="px-4 py-3 sm:px-6">
         <ol className="flex flex-wrap items-center gap-2">
-          <li className="flex items-center gap-2">
+          <li aria-current={page === 'new' ? 'page' : undefined} className="flex items-center gap-2">
             <House aria-hidden className="size-5" />
             {t('navNewVisit')}
           </li>
-          <li aria-hidden>/</li>
-          <li aria-current="page">{t(page === 'draft' ? 'navDraft' : 'navTranscript')}</li>
+          {page !== 'new' && (
+            <>
+              <li aria-hidden>/</li>
+              <li aria-current="page">{t(crumbs[page])}</li>
+            </>
+          )}
         </ol>
       </nav>
     </header>

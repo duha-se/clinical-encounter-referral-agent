@@ -16,6 +16,7 @@ export function ApprovalBar({ review }: { review: ReviewState }) {
   const { t, lang } = useI18n()
   const { navigate } = useNavigation()
   const BackIcon = lang === 'en' ? ArrowLeft : ArrowRight
+  const NextIcon = lang === 'en' ? ArrowRight : ArrowLeft
   const { blockers, approved } = review
   const ApproveIcon = blockers.length > 0 ? Lock : Check
 
@@ -45,6 +46,12 @@ export function ApprovalBar({ review }: { review: ReviewState }) {
       <p role="status" className={approved ? 'rounded-lg bg-sage-soft p-3 font-semibold' : 'sr-only'}>
         {approved ? t('demoApproved') : ''}
       </p>
+      {approved && (
+        <Button onClick={() => navigate('referral')}>
+          {t('toReferral')}
+          <NextIcon aria-hidden className="size-5" />
+        </Button>
+      )}
       <p className="text-sm text-muted">{t('gateNotice')}</p>
     </Card>
   )

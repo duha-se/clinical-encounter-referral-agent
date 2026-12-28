@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 
-export type Page = 'transcript' | 'draft'
+export const pages = ['new', 'transcript', 'draft', 'referral', 'audit'] as const
+export type Page = (typeof pages)[number]
 
-const pageFromHash = (): Page => (window.location.hash === '#/transcript' ? 'transcript' : 'draft')
+const pageFromHash = (): Page => pages.find((p) => window.location.hash === `#/${p}`) ?? 'draft'
 
 const Context = createContext<{ page: Page; navigate: (page: Page) => void } | null>(null)
 
-/** Two screens, hash-based, so reload and the browser's Back button work without a router dependency. */
+/** Five screens, hash-based, so reload and the browser's Back button work without a router dependency. */
 export function NavigationProvider({ children }: { children: ReactNode }) {
   const [page, setPage] = useState(pageFromHash)
 
