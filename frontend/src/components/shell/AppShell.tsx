@@ -6,7 +6,7 @@ import { TopBar } from './TopBar'
 export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useI18n()
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
+    <div className="flex min-h-screen flex-col md:flex-row ltr:md:flex-row-reverse">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-white focus:p-3">
         {t('skip')}
       </a>

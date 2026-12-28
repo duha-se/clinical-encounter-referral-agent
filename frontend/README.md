@@ -1,4 +1,28 @@
-# Rafiq — React UI prototype
+# Rafiq — React application
+
+The doctor-facing web app. It talks only to the Python backend (`api/`, FastAPI), which runs the real modules:
+transcription and review, speaker identification, guardrails, the orchestrator, the documentation agent and the audit
+log. How to start both: `api/README.md`.
+
+```bash
+cd frontend
+npm install
+npm run dev     # http://127.0.0.1:5173, with /api forwarded to the backend on port 8000
+npm test        # UI logic of the real app, and the original prototype
+npm run build   # type check and production build (served by the backend at http://127.0.0.1:8000)
+```
+
+Screens (`src/app/`): sign-in and sign-up, patients (search, register, history), visit (consent, recording, upload or
+sample recording, progress, transcript review with speakers and guardrail warnings, documentation draft with evidence,
+referral step), recent visits, audit log. Arabic and Hebrew are RTL, English LTR; the sidebar is on the right in all
+three. Texts: `src/app/text.ts` (TypeScript rejects a missing key); clinical wording comes translated from the backend.
+
+## The original prototype (optional demo)
+
+The first prototype is kept unchanged and separate: `demo.html` (`src/demo-main.tsx`, `src/App.tsx`, `src/features/`).
+It holds synthetic data in memory and calls no backend. Its description follows.
+
+### Prototype
 
 A frontend-only preview of five screens: new visit (`#/new`), transcript review (`#/transcript`), documentation review
 (`#/draft`, the default), referral (`#/referral`) and activity log (`#/audit`),, in Arabic, Hebrew and English.
