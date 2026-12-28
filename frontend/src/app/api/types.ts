@@ -1,7 +1,18 @@
 /** Shapes returned by api/ (FastAPI). Field names follow the backend exactly. */
 export type Role = 'doctor' | 'patient' | 'unknown'
 
-export interface Doctor { id: number; username: string; display_name: string }
+export interface Doctor {
+  id: number
+  username: string  // the clinician id recorded in the audit log (not the email)
+  display_name: string
+  email: string | null
+  email_verified: boolean
+  clinician_approved: boolean
+  google_linked: boolean
+  has_password: boolean
+}
+
+export interface AuthConfig { registration_code_required: boolean; email_enabled: boolean; google_enabled: boolean; public_url: string }
 
 export interface Patient {
   id: string

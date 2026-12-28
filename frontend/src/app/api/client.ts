@@ -7,7 +7,7 @@ export const setCsrf = (token: string) => { csrf = token }
 export const setApiLang = (l: Lang) => { lang = l }
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string) {
+  constructor(public status: number, public code: string, public params: Record<string, string> = {}) {
     super(code)
   }
 }
@@ -17,7 +17,7 @@ export const whenSignedOut = (fn: () => void) => { onSignedOut = fn }
 
 export async function api<T = any>(method: string, path: string, body?: unknown, raw?: { data: Blob; name?: string }): Promise<T> {
   const headers: Record<string, string> = { 'X-Rafiq-Lang': lang }
-  if (method !== 'GET') headers['X-Rafiq-CSRF'] = csrf
+  if (method !== 'GET') headers['X-Rafiq-CSRF'] = csrf || '-'  // before sign-in: the header alone (forces a CORS preflight)
   let payload: BodyInit | undefined
   if (raw) {
     payload = raw.data
@@ -36,7 +36,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   const data = response.headers.get('content-type')?.includes('json') ? await response.json() : null
   if (!response.ok) {
     if (response.status === 401 && onSignedOut) onSignedOut()
-    throw new ApiError(response.status, data?.error ?? 'server_error')
+    throw new ApiError(response.status, data?.error ?? 'server_error', data?.params ?? {})
   }
   return data as T
 }

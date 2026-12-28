@@ -3,6 +3,10 @@
 Whisper is replaced by its stored output for visit_002 in the workflow tests (no model is loaded here); everything
 after it is real: audio validation, guardrails, review rules, ReviewFlow, the orchestrator with the team's
 documentation agent, the audit log. The real end-to-end run with Whisper is tests/e2e_react/ (browser).
+
+Accounts go through the real paths: verification emails are sent with smtplib over SMTP to tests/smtp_sink.py and
+the link is read from the delivered message; clinical access is granted with the real admin command. Google sign-in
+is tested in tests/test_auth.py.
 """
 from __future__ import annotations
 
@@ -20,35 +24,71 @@ sys.path[:0] = [str(ROOT / "transcription"), str(ROOT)]
 from fastapi.testclient import TestClient  # noqa: E402
 
 import review_flow as rf  # noqa: E402
+from api import admin  # noqa: E402
 from api import main as api_main  # noqa: E402
+from api.mailer import Mailer, SmtpConfig  # noqa: E402
 from api.store import Store  # noqa: E402
 from core.audit_log import AuditLog  # noqa: E402
 from tests.local_data import SAMPLE_AUDIO, require  # noqa: E402
+from tests.smtp_sink import SmtpSink  # noqa: E402
 from tests.test_pipeline import fake_engine_factory  # noqa: E402
 
 PASSWORD = "synthetic pass 2026"
+ANON = {"X-Rafiq-CSRF": "-"}  # what the web client sends before it has a session
 
 
 class ApiCase(unittest.TestCase):
+    google = None  # tests/test_auth.py sets a local OpenID provider
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         (self.tmp / "audio").mkdir()
         for p in (mock.patch.object(rf, "model_available", return_value=True),
-                  mock.patch.dict(os.environ, {"RAFIQ_AUDIO_ROOT": str(self.tmp / "audio")})):
+                  mock.patch.dict(os.environ, {"RAFIQ_AUDIO_ROOT": str(self.tmp / "audio"),
+                                               "RAFIQ_APP_DB": str(self.tmp / "app.db")})):
             p.start()
             self.addCleanup(p.stop)
+        self.sink = SmtpSink().start()
+        self.addCleanup(self.sink.stop)
+        mailer = Mailer(SmtpConfig("127.0.0.1", self.sink.port, "none", None, None, "Rafiq <no-reply@rafiq.test>"))
         self.services = api_main.Services(store=Store(self.tmp / "app.db"), audit=AuditLog(self.tmp / "audit.db"),
-                                          root=self.tmp / "audio", engine_factory=fake_engine_factory())
+                                          root=self.tmp / "audio", engine_factory=fake_engine_factory(),
+                                          mailer=mailer, public_url="http://testserver",
+                                          google=self.google.config("http://testserver/api/auth/google/callback")
+                                          if self.google else None)
         self.app = api_main.create_app(self.services, serve_frontend=False)
 
-    def client(self, username="dr.amal", name="Dr Amal") -> tuple[TestClient, dict]:
-        c = TestClient(self.app)
-        r = c.post("/api/auth/register", json={"username": username, "display_name": name, "password": PASSWORD})
-        self.assertEqual(r.status_code, 201, r.text)
-        headers = {"X-Rafiq-CSRF": r.json()["csrf"], "X-Rafiq-Lang": "en"}
-        return c, headers
+    # ------------------------------------------------------------ account helpers (all through the real routes)
+    def register(self, email="amal@clinic.test", name="Dr Amal", password=PASSWORD, c=None) -> TestClient:
+        c = c or TestClient(self.app)
+        r = c.post("/api/auth/register", json={"full_name": name, "email": email, "password": password,
+                                               "password_confirm": password}, headers=ANON)
+        self.assertEqual(r.status_code, 202, r.text)
+        return c
+
+    def verify(self, email: str, count: int = 1) -> None:
+        token = SmtpSink.link(self.sink.wait_for(email, count)[-1], "verify")
+        r = TestClient(self.app).post("/api/auth/verify-email", json={"token": token}, headers=ANON)
+        self.assertEqual(r.status_code, 200, r.text)
+
+    def approve(self, email: str) -> None:
+        with mock.patch("sys.stdout"):
+            self.assertEqual(admin.main(["approve", email]), 0)
+
+    def login(self, email="amal@clinic.test", password=PASSWORD, c=None) -> tuple[TestClient, dict]:
+        c = c or TestClient(self.app)
+        r = c.post("/api/auth/login", json={"email": email, "password": password}, headers=ANON)
+        self.assertEqual(r.status_code, 200, r.text)
+        return c, {"X-Rafiq-CSRF": r.json()["csrf"], "X-Rafiq-Lang": "en"}
+
+    def client(self, email="amal@clinic.test", name="Dr Amal") -> tuple[TestClient, dict]:
+        """A verified doctor with clinical access, signed in."""
+        self.register(email, name)
+        self.verify(email)
+        self.approve(email)
+        return self.login(email)
 
     def patient(self, c, h, file_number="F-1", name="Synthetic Patient") -> str:
         r = c.post("/api/patients", json={"full_name": name, "file_number": file_number, "birth_year": 1970}, headers=h)
@@ -57,52 +97,167 @@ class ApiCase(unittest.TestCase):
 
 
 class AccountTests(ApiCase):
-    def test_register_login_logout(self):
+    def test_register_verify_login_logout(self):
         c, h = self.client()
-        self.assertEqual(c.get("/api/auth/me").json()["doctor"]["username"], "dr.amal")
+        me = c.get("/api/auth/me").json()["doctor"]
+        self.assertEqual((me["email"], me["email_verified"], me["clinician_approved"]), ("amal@clinic.test", True, True))
+        self.assertRegex(me["username"], r"^dr-[0-9a-f]{10}$")  # the clinician id in the audit log, not the email
         self.assertEqual(c.post("/api/auth/logout", headers=h).status_code, 200)
         self.assertEqual(c.get("/api/auth/me").status_code, 401)
-        r = c.post("/api/auth/login", json={"username": "dr.amal", "password": PASSWORD})
+        r = c.post("/api/auth/login", json={"email": "Amal@Clinic.test ", "password": PASSWORD}, headers=ANON)
         self.assertEqual(r.status_code, 200)
         cookie = r.headers["set-cookie"].lower()
         self.assertIn("httponly", cookie)
         self.assertIn("samesite=strict", cookie)
 
+    def test_registration_does_not_sign_in_and_needs_the_email_link(self):
+        c = self.register()
+        self.assertEqual(c.get("/api/auth/me").status_code, 401)
+        r = c.post("/api/auth/login", json={"email": "amal@clinic.test", "password": PASSWORD}, headers=ANON)
+        self.assertEqual((r.status_code, r.json()["error"]), (403, "email_not_verified"))
+        r = c.post("/api/auth/login", json={"email": "amal@clinic.test", "password": "wrong pass 2026"}, headers=ANON)
+        self.assertEqual(r.json()["error"], "login_failed")  # the unverified state is only told to the password holder
+        mail = self.sink.wait_for("amal@clinic.test")[0]
+        self.assertIn("http://testserver/#/verify/", mail["body"])
+        self.assertNotIn(PASSWORD, mail["raw"].decode("utf-8", "replace"))
+        token = SmtpSink.link(mail, "verify")
+        anon = TestClient(self.app)
+        self.assertEqual(anon.post("/api/auth/verify-email", json={"token": token}, headers=ANON).status_code, 200)
+        r = anon.post("/api/auth/verify-email", json={"token": token}, headers=ANON)
+        self.assertEqual((r.status_code, r.json()["error"]), (400, "link_invalid"))  # single use
+        self.login()
+
+    def test_verification_link_expires_and_can_be_sent_again(self):
+        self.register()
+        old = SmtpSink.link(self.sink.wait_for("amal@clinic.test")[0], "verify")
+        self.services.store.run("UPDATE auth_tokens SET expires_at = ?", time.time() - 1)
+        r = TestClient(self.app).post("/api/auth/verify-email", json={"token": old}, headers=ANON)
+        self.assertEqual(r.json()["error"], "link_expired")
+        r = TestClient(self.app).post("/api/auth/resend-verification", json={"email": "amal@clinic.test"}, headers=ANON)
+        self.assertEqual(r.status_code, 202)
+        self.verify("amal@clinic.test", count=2)
+        r = TestClient(self.app).post("/api/auth/verify-email", json={"token": old}, headers=ANON)
+        self.assertEqual(r.json()["error"], "link_invalid")
+
     def test_password_is_hashed_and_rules_hold(self):
-        c, _ = self.client()
-        row = self.services.store.one("SELECT password_hash FROM doctors WHERE username = 'dr.amal'")
+        self.client()
+        row = self.services.store.one("SELECT password_hash FROM doctors WHERE email = 'amal@clinic.test'")
         self.assertNotIn(PASSWORD, row["password_hash"])
         self.assertTrue(row["password_hash"].startswith("scrypt$"))
-        for body, code in ((dict(username="dr.amal", display_name="X Y", password=PASSWORD), "username_taken"),
-                           (dict(username="Bad Name!", display_name="X Y", password=PASSWORD), "username_invalid"),
-                           (dict(username="dr.new", display_name="X Y", password="short"), "password_length"),
-                           (dict(username="dr.new", display_name="X Y", password="aaaaaaaaaaaa"), "password_weak")):
-            r = TestClient(self.app).post("/api/auth/register", json=body)
-            self.assertEqual(r.json()["error"], code)
+        base = dict(full_name="Dr New", email="new@clinic.test", password=PASSWORD, password_confirm=PASSWORD)
+        for change, code in ((dict(email="not an email"), "email_invalid"),
+                             (dict(email="a@b.c\r\nBcc: x@y.z"), "email_invalid"),
+                             (dict(full_name="X"), "display_name_invalid"),
+                             (dict(password="short", password_confirm="short"), "password_length"),
+                             (dict(password="aaaaaaaaaaaa", password_confirm="aaaaaaaaaaaa"), "password_weak"),
+                             (dict(password="new@clinic.test", password_confirm="new@clinic.test"), "password_weak"),
+                             (dict(password_confirm="something else"), "password_mismatch")):
+            r = TestClient(self.app).post("/api/auth/register", json={**base, **change}, headers=ANON)
+            self.assertEqual(r.json()["error"], code, change)
+        self.assertIsNone(self.services.store.one("SELECT id FROM doctors WHERE email = 'new@clinic.test'"))
+
+    def test_a_second_registration_for_an_address_creates_nothing_and_reveals_nothing(self):
+        self.client()
+        before = self.services.store.one("SELECT * FROM doctors WHERE email = 'amal@clinic.test'")
+        r = TestClient(self.app).post("/api/auth/register", json={
+            "full_name": "Someone Else", "email": "AMAL@clinic.test", "password": "another pass 2026",
+            "password_confirm": "another pass 2026"}, headers=ANON)
+        self.assertEqual((r.status_code, r.json()), (202, {"status": "check_email"}))  # same answer as a new address
+        self.assertEqual(self.services.store.one("SELECT COUNT(*) AS n FROM doctors")["n"], 1)
+        after = self.services.store.one("SELECT * FROM doctors WHERE email = 'amal@clinic.test'")
+        self.assertEqual(before, after)  # name and password unchanged
+        notice = self.sink.wait_for("amal@clinic.test", 2)[-1]
+        self.assertIn("#/forgot", notice["body"])  # the owner is told; no verification link for the new person
+        self.assertNotIn("#/verify/", notice["body"])
+        self.login(password=PASSWORD)
+
+    def test_password_reset_by_email(self):
+        c, h = self.client()
+        unknown = TestClient(self.app).post("/api/auth/forgot-password", json={"email": "nobody@clinic.test"}, headers=ANON)
+        known = TestClient(self.app).post("/api/auth/forgot-password", json={"email": "amal@clinic.test"}, headers=ANON)
+        self.assertEqual((unknown.status_code, unknown.json()), (known.status_code, known.json()))
+        token = SmtpSink.link(self.sink.wait_for("amal@clinic.test", 2)[-1], "reset")
+        time.sleep(0.3)
+        self.assertEqual([m for m in self.sink.messages if "nobody@clinic.test" in m["to"]], [])
+        anon = TestClient(self.app)
+        r = anon.post("/api/auth/reset-password", json={"token": token, "password": "aaaaaaaaaaaa",
+                                                        "password_confirm": "aaaaaaaaaaaa"}, headers=ANON)
+        self.assertEqual(r.json()["error"], "password_weak")  # the link still works after a refused choice
+        new = "a new synthetic pass 77"
+        r = anon.post("/api/auth/reset-password", json={"token": token, "password": new, "password_confirm": new},
+                      headers=ANON)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(c.get("/api/auth/me").status_code, 401)  # every session of the account ended
+        r = anon.post("/api/auth/login", json={"email": "amal@clinic.test", "password": PASSWORD}, headers=ANON)
+        self.assertEqual(r.json()["error"], "login_failed")
+        self.login(password=new)
+        r = anon.post("/api/auth/reset-password", json={"token": token, "password": "third pass 2026 x",
+                                                        "password_confirm": "third pass 2026 x"}, headers=ANON)
+        self.assertEqual(r.json()["error"], "link_invalid")  # single use
+
+    def test_signing_in_does_not_grant_clinical_access(self):
+        self.register()
+        self.verify("amal@clinic.test")
+        c, h = self.login()
+        self.assertFalse(c.get("/api/auth/me").json()["doctor"]["clinician_approved"])
+        for method, url in (("post", "/api/patients/search"), ("get", "/api/visits"), ("get", "/api/audit"),
+                            ("get", "/api/samples"), ("post", "/api/patients")):
+            r = c.request(method.upper(), url, json={"full_name": "A B", "file_number": "1"}, headers=h)
+            self.assertEqual((r.status_code, r.json()["error"]), (403, "clinician_not_approved"), url)
+        self.approve("amal@clinic.test")
+        self.assertEqual(c.post("/api/patients/search", json={}, headers=h).status_code, 200)
+        with mock.patch("sys.stdout"):
+            self.assertEqual(admin.main(["revoke", "amal@clinic.test"]), 0)
+        self.assertEqual(c.get("/api/visits").status_code, 401)  # revoking also ends the sessions
+        events = [r["event"] for r in self.services.store.all("SELECT event FROM auth_events ORDER BY id")]
+        self.assertEqual(events, ["account_created", "email_verified", "signed_in", "clinician_approved",
+                                  "clinician_access_revoked"])
+
+    def test_auth_events_hold_no_personal_data_and_are_append_only(self):
+        self.client()
+        text = repr(self.services.store.all("SELECT * FROM auth_events"))
+        self.assertNotIn("amal@clinic.test", text)
+        self.assertNotIn(PASSWORD, text)
+        import sqlite3
+        with self.assertRaises(sqlite3.DatabaseError):
+            self.services.store.run("DELETE FROM auth_events")
 
     def test_wrong_passwords_lock_the_account(self):
         self.client()
         c = TestClient(self.app)
         for _ in range(5):
-            self.assertEqual(c.post("/api/auth/login", json={"username": "dr.amal", "password": "wrong one 123"}).json()["error"],
-                             "login_failed")
-        r = c.post("/api/auth/login", json={"username": "dr.amal", "password": PASSWORD})
+            self.assertEqual(c.post("/api/auth/login", json={"email": "amal@clinic.test", "password": "wrong one 123"},
+                                    headers=ANON).json()["error"], "login_failed")
+        r = c.post("/api/auth/login", json={"email": "amal@clinic.test", "password": PASSWORD}, headers=ANON)
         self.assertEqual(r.json()["error"], "account_locked")
-        self.assertEqual(c.post("/api/auth/login", json={"username": "nobody", "password": "x"}).json()["error"],
-                         "login_failed")  # the same answer for an unknown name
+        self.assertEqual(c.post("/api/auth/login", json={"email": "nobody@clinic.test", "password": "x"},
+                                headers=ANON).json()["error"], "login_failed")  # the same answer for an unknown address
 
     def test_registration_code(self):
         self.services.registration_code = "clinic-code"
-        body = {"username": "dr.b", "display_name": "Dr B", "password": PASSWORD}
-        self.assertEqual(TestClient(self.app).post("/api/auth/register", json=body).status_code, 403)
-        self.assertEqual(TestClient(self.app).post("/api/auth/register",
-                                                   json={**body, "registration_code": "clinic-code"}).status_code, 201)
+        body = {"full_name": "Dr B", "email": "b@clinic.test", "password": PASSWORD, "password_confirm": PASSWORD}
+        self.assertEqual(TestClient(self.app).post("/api/auth/register", json=body, headers=ANON).status_code, 403)
+        self.assertEqual(TestClient(self.app).post("/api/auth/register", json={**body, "registration_code": "clinic-code"},
+                                                   headers=ANON).status_code, 202)
+
+    def test_no_email_service_means_no_registration(self):
+        self.services.mailer = Mailer(None)
+        r = TestClient(self.app).post("/api/auth/register", json={
+            "full_name": "Dr B", "email": "b@clinic.test", "password": PASSWORD, "password_confirm": PASSWORD},
+            headers=ANON)
+        self.assertEqual((r.status_code, r.json()["error"]), (503, "email_unavailable"))
+        self.assertIsNone(self.services.store.one("SELECT id FROM doctors WHERE email = 'b@clinic.test'"))
+        self.assertFalse(TestClient(self.app).get("/api/auth/config").json()["email_enabled"])
 
     def test_everything_needs_a_session_and_changes_need_the_csrf_header(self):
         anon = TestClient(self.app)
         for method, url in (("post", "/api/patients/search"), ("get", "/api/visits"), ("get", "/api/audit"),
                             ("get", "/api/samples"), ("post", "/api/visits")):
             self.assertEqual(anon.request(method.upper(), url, json={}).status_code, 401, url)
+        for url in ("/api/auth/login", "/api/auth/register", "/api/auth/forgot-password", "/api/auth/verify-email",
+                    "/api/auth/reset-password", "/api/auth/resend-verification"):
+            r = anon.post(url, json={"email": "amal@clinic.test", "password": PASSWORD})  # no header: cross-site form
+            self.assertEqual((r.status_code, r.json()["error"]), (403, "csrf"), url)
         c, h = self.client()
         r = c.post("/api/patients", json={"full_name": "A B", "file_number": "1"})
         self.assertEqual((r.status_code, r.json()["error"]), (403, "csrf"))
@@ -123,8 +278,8 @@ class AccountTests(ApiCase):
 
 class AccessTests(ApiCase):
     def test_a_doctor_sees_only_their_own_records(self):
-        a, ha = self.client("dr.a", "Dr A")
-        b, hb = self.client("dr.b", "Dr B")
+        a, ha = self.client("a@clinic.test", "Dr A")
+        b, hb = self.client("b@clinic.test", "Dr B")
         pid = self.patient(a, ha, name="Only For A")
         vid = a.post("/api/visits", json={"patient_id": pid}, headers=ha).json()["visit"]["id"]
         self.assertEqual(b.post("/api/patients/search", json={"query": "Only"}, headers=hb).json()["patients"], [])

@@ -3,8 +3,9 @@
     .venv-diarization/bin/python -m uvicorn api.main:app --host 127.0.0.1 --port 8000 --no-access-log
 
 `--no-access-log`: request lines are not needed and could in future carry identifying data. Errors are logged with
-their type only. Every route below /api except sign-up and sign-in needs a session; every route that changes
-something also needs the X-Rafiq-CSRF header. A doctor only ever sees their own patients and visits; anything else
+their type only. Every route below /api except the sign-in routes needs a session, and every clinical route also
+needs clinical access granted by an administrator (signing in alone never grants it). Every route that changes
+something needs the X-Rafiq-CSRF header (before sign-in: present; after: equal to the session's token). A doctor only ever sees their own patients and visits; anything else
 answers 404, as if it did not exist.
 """
 from __future__ import annotations
@@ -19,17 +20,21 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from api import visits as v
-from api.security import Accounts, AuthError
+from api.google import GoogleOidc, OidcError, pkce_pair
+from api.mailer import Mailer, SmtpConfig
+from api.security import Accounts, AuthError, _sha
 from api.store import Store
 
 log = logging.getLogger("rafiq.api")
 ROOT = Path(__file__).resolve().parent.parent
 COOKIE = "rafiq_session"
+OAUTH_COOKIE = "rafiq_oauth"  # binds a Google sign-in to the browser that started it (SameSite=Lax: Google redirects)
+OAUTH_SECONDS = 600
 MAX_AUDIO_BYTES = 200 * 1024 * 1024  # the recorder's own limit (transcription/recorder.py AudioLimits.max_bytes)
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
@@ -38,28 +43,62 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 Lang = Literal["auto", "ar", "he", "en"]
 
 
+def public_url_from_env() -> str:
+    """RAFIQ_PUBLIC_URL: the address doctors open (scheme://host[:port], no path). Used in emailed links and as the
+    Google redirect URI, so it must be exactly the address registered in Google Cloud."""
+    raw = (os.environ.get("RAFIQ_PUBLIC_URL") or "http://127.0.0.1:8000").strip().rstrip("/")
+    if not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?|https?://\[[0-9a-fA-F:]+\](:[0-9]{1,5})?", raw):
+        raise ValueError("RAFIQ_PUBLIC_URL must look like https://rafiq.example.org or http://localhost:8000")
+    return raw
+
+
 class Services:
-    def __init__(self, *, store: Store | None = None, audit=None, root: Path | None = None, engine_factory=None):
+    def __init__(self, *, store: Store | None = None, audit=None, root: Path | None = None, engine_factory=None,
+                 mailer: Mailer | None = None, google: GoogleOidc | None | Literal["env"] = "env",
+                 public_url: str | None = None):
         self.store = store or Store()
         orch, flow = v.build_services(audit, root=root, engine_factory=engine_factory)
         self.accounts = Accounts(self.store)
         self.audit = flow.audit
         self.visits = v.Visits(self.store, self.audit, orch, flow)
         self.registration_code = os.environ.get("RAFIQ_REGISTRATION_CODE") or None
-        self.secure_cookie = os.environ.get("RAFIQ_SECURE_COOKIE") == "1"
+        self.public_url = (public_url or public_url_from_env()).rstrip("/")
+        self.secure_cookie = os.environ.get("RAFIQ_SECURE_COOKIE") == "1" or self.public_url.startswith("https://")
+        self.mailer = mailer if mailer is not None else Mailer(SmtpConfig.from_env())
+        self.google = GoogleOidc.from_env(self.public_url) if google == "env" else google
 
 
 # ------------------------------------------------------------ request bodies (sizes capped; extra fields ignored)
 class Register(BaseModel):
-    username: str = Field(min_length=3, max_length=32)
-    display_name: str = Field(min_length=2, max_length=80)
+    full_name: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)
+    password_confirm: str = Field(min_length=1, max_length=128)
     registration_code: str | None = Field(default=None, max_length=128)
 
 
 class Login(BaseModel):
-    username: str = Field(min_length=1, max_length=64)
+    email: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=128)
+
+
+class EmailOnly(BaseModel):
+    email: str = Field(min_length=1, max_length=254)
+
+
+class TokenOnly(BaseModel):
+    token: str = Field(min_length=1, max_length=100)
+
+
+class NewPassword(BaseModel):
+    token: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=1, max_length=128)
+    password_confirm: str = Field(min_length=1, max_length=128)
+
+
+class GoogleStart(BaseModel):
+    intent: Literal["login", "link"] = "login"
+    password: str | None = Field(default=None, max_length=128)
 
 
 class NewPatient(BaseModel):
@@ -139,7 +178,9 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
 
     @app.exception_handler(AuthError)
     async def auth_error(request: Request, exc: AuthError):
-        status = {"not_signed_in": 401, "csrf": 403, "too_many_attempts": 429, "registration_closed": 403}.get(exc.code, 400)
+        status = {"not_signed_in": 401, "csrf": 403, "too_many_attempts": 429, "registration_closed": 403,
+                  "clinician_not_approved": 403, "email_unavailable": 503, "google_unavailable": 503,
+                  "email_not_verified": 403}.get(exc.code, 400)
         return JSONResponse({"error": exc.code}, status_code=status)
 
     @app.exception_handler(RequestValidationError)
@@ -152,12 +193,26 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
         return JSONResponse({"error": "server_error"}, status_code=500)
 
     # ------------------------------------------------------------ session
-    def doctor(request: Request) -> dict:
+    def account(request: Request) -> dict:
+        """Signed in (any account). Changes also need the session's CSRF token."""
         doc, csrf = svc().accounts.session(request.cookies.get(COOKIE))
         if request.method not in SAFE_METHODS and not secrets.compare_digest(
                 request.headers.get("x-rafiq-csrf", ""), csrf):
             raise AuthError("csrf")
         return doc
+
+    def doctor(request: Request) -> dict:
+        """Signed in AND granted clinical access by an administrator. Signing in alone never grants it."""
+        doc = account(request)
+        if not doc["clinician_approved"]:
+            raise AuthError("clinician_not_approved")
+        return doc
+
+    def anonymous(request: Request) -> None:
+        """Before a session exists there is no CSRF token, but the custom header is still required: a cross-site
+        page can only send it after a CORS preflight, which this API never grants."""
+        if not request.headers.get("x-rafiq-csrf"):
+            raise AuthError("csrf")
 
     def lang_of(request: Request) -> str:
         lang = request.headers.get("x-rafiq-lang", "en")
@@ -171,23 +226,71 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
         response.set_cookie(COOKIE, token, httponly=True, samesite="strict", secure=svc().secure_cookie,
                             max_age=12 * 3600, path="/")
 
+    def mail(kind: str, row: dict, request: Request, link: str) -> None:
+        """Send one account email unless this address or client reached its limit (silently: same answer)."""
+        if svc().accounts.mail_per_address.hit(f"{kind}:{row['id']}"):
+            svc().mailer.send(kind, lang_of(request), row["email"], row["display_name"], link)
+
+    def needs_mail(request: Request) -> None:
+        if not svc().mailer.enabled:
+            raise AuthError("email_unavailable")
+        if not svc().accounts.mail_per_client.hit(client_of(request)):
+            raise AuthError("too_many_attempts")
+
+    ACCEPTED = {"status": "check_email"}  # the same answer whether or not the address has an account
+
     @app.get("/api/auth/config")
     def auth_config():
-        return {"registration_code_required": bool(svc().registration_code)}
+        return {"registration_code_required": bool(svc().registration_code), "email_enabled": svc().mailer.enabled,
+                "google_enabled": svc().google is not None, "public_url": svc().public_url}
 
-    @app.post("/api/auth/register", status_code=201)
-    def register(body: Register, request: Request, response: Response):
+    @app.post("/api/auth/register", status_code=202)
+    def register(body: Register, request: Request, _: None = Depends(anonymous)):
         code = svc().registration_code
         if code and not secrets.compare_digest(body.registration_code or "", code):
             raise AuthError("registration_closed")
-        svc().accounts.register(body.username, body.display_name, body.password)
-        doc, token, csrf = svc().accounts.login(body.username, body.password, client_of(request))
-        set_session(response, token)
-        return {"doctor": doc, "csrf": csrf}
+        if not svc().mailer.enabled:  # before anything is stored: an account that could never be confirmed
+            raise AuthError("email_unavailable")
+        row, created = svc().accounts.register(body.full_name, body.email, body.password, body.password_confirm)
+        needs_mail(request)
+        if created:
+            token = svc().accounts.issue(row["id"], "verify_email")
+            mail("verify_email", row, request, f"{svc().public_url}/#/verify/{token}")
+        else:  # tell the owner instead of the person at the form
+            mail("already_registered", row, request, f"{svc().public_url}/#/forgot")
+        return ACCEPTED
+
+    @app.post("/api/auth/resend-verification", status_code=202)
+    def resend_verification(body: EmailOnly, request: Request, _: None = Depends(anonymous)):
+        needs_mail(request)
+        row = svc().accounts.by_email(body.email)
+        if row and not row["email_verified_at"]:
+            token = svc().accounts.issue(row["id"], "verify_email")
+            mail("verify_email", row, request, f"{svc().public_url}/#/verify/{token}")
+        return ACCEPTED
+
+    @app.post("/api/auth/verify-email")
+    def verify_email(body: TokenOnly, _: None = Depends(anonymous)):
+        svc().accounts.verify_email(body.token)
+        return {"status": "verified"}  # no session from a link: the doctor signs in with the password
+
+    @app.post("/api/auth/forgot-password", status_code=202)
+    def forgot_password(body: EmailOnly, request: Request, _: None = Depends(anonymous)):
+        needs_mail(request)
+        row = svc().accounts.by_email(body.email)
+        if row:
+            token = svc().accounts.issue(row["id"], "reset_password")
+            mail("reset_password", row, request, f"{svc().public_url}/#/reset/{token}")
+        return ACCEPTED
+
+    @app.post("/api/auth/reset-password")
+    def reset_password(body: NewPassword, _: None = Depends(anonymous)):
+        svc().accounts.reset_password(body.token, body.password, body.password_confirm)
+        return {"status": "password_changed"}
 
     @app.post("/api/auth/login")
-    def login(body: Login, request: Request, response: Response):
-        doc, token, csrf = svc().accounts.login(body.username, body.password, client_of(request))
+    def login(body: Login, request: Request, response: Response, _: None = Depends(anonymous)):
+        doc, token, csrf = svc().accounts.login(body.email, body.password, client_of(request))
         set_session(response, token)
         return {"doctor": doc, "csrf": csrf}
 
@@ -197,10 +300,75 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
         return {"doctor": doc, "csrf": csrf}
 
     @app.post("/api/auth/logout")
-    def logout(request: Request, response: Response, doc: dict = Depends(doctor)):
+    def logout(request: Request, response: Response, doc: dict = Depends(account)):
         svc().accounts.logout(request.cookies.get(COOKIE))
         response.delete_cookie(COOKIE, path="/")
         return {"ok": True}
+
+    # ------------------------------------------------------------ Continue with Google (OpenID Connect)
+    @app.post("/api/auth/google/start")
+    def google_start(body: GoogleStart, request: Request, response: Response):
+        google = svc().google
+        if google is None:
+            raise AuthError("google_unavailable")
+        public = svc().public_url.split("://", 1)[1]
+        if request.headers.get("host", "") != public:
+            # Google returns to RAFIQ_PUBLIC_URL; the browser-binding cookie only exists on the address in use
+            raise v.VisitError("google_wrong_address", 400, {"url": svc().public_url})
+        doctor_id = None
+        if body.intent == "link":
+            doc = account(request)
+            if doc["google_linked"]:
+                raise AuthError("google_already_linked")
+            svc().accounts.confirm_password(doc["id"], body.password or "", client_of(request))
+            doctor_id = doc["id"]
+        else:
+            anonymous(request)
+        state, nonce, binding = secrets.token_urlsafe(32), secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        verifier, challenge = pkce_pair()
+        now = time.time()
+        svc().store.run("DELETE FROM oauth_states WHERE expires_at < ?", now)
+        svc().store.run("INSERT INTO oauth_states (state_sha, binding_sha, nonce, verifier, intent, doctor_id, lang, "
+                        "expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", _sha(state), _sha(binding), nonce, verifier,
+                        body.intent, doctor_id, lang_of(request), now + OAUTH_SECONDS)
+        response.set_cookie(OAUTH_COOKIE, binding, httponly=True, samesite="lax", secure=svc().secure_cookie,
+                            max_age=OAUTH_SECONDS, path="/api/auth/google")
+        return {"url": google.authorization_url(state, nonce, challenge)}
+
+    @app.get("/api/auth/google/callback")
+    def google_callback(request: Request, state: str = "", code: str = "", error: str = ""):
+        def back(route: str, result: str | None = None, token: str | None = None) -> RedirectResponse:
+            out = RedirectResponse(f"/#/{route}" + (f"?google={result}" if result else ""), status_code=303)
+            out.delete_cookie(OAUTH_COOKIE, path="/api/auth/google")
+            if token:
+                set_session(out, token)
+            return out
+
+        row = None
+        if re.fullmatch(r"[A-Za-z0-9_-]{20,100}", state or ""):
+            row = svc().store.one("SELECT * FROM oauth_states WHERE state_sha = ?", _sha(state))
+            svc().store.run("DELETE FROM oauth_states WHERE state_sha = ?", _sha(state))  # single use
+        binding = request.cookies.get(OAUTH_COOKIE, "")
+        if row is None or row["expires_at"] < time.time() or not binding or len(binding) > 100 or \
+                not secrets.compare_digest(row["binding_sha"], _sha(binding)):
+            return back("signin", "expired")
+        route = "account" if row["intent"] == "link" else "signin"
+        if error or not code or svc().google is None:
+            return back(route, "cancelled" if error == "access_denied" else "failed")
+        try:
+            claims = svc().google.exchange(code, row["verifier"], row["nonce"])
+            if row["intent"] == "link":
+                # The session cookie (SameSite=Strict) is not sent on Google's cross-site redirect. The state row was
+                # created by this doctor's signed-in, password-confirmed request and is bound to this browser.
+                svc().accounts.google_link(row["doctor_id"], claims)
+                return back("account", "linked")
+            doc, token, _, created = svc().accounts.google_login(claims)
+            return back("patients", "created" if created else None, token)
+        except OidcError as exc:
+            log.warning("google sign-in refused: %s", exc.code)
+            return back(route, exc.code)
+        except AuthError as exc:
+            return back(route, exc.code)
 
     # ------------------------------------------------------------ patients
     def patient_out(row: dict) -> dict:

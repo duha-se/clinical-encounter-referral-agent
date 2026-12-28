@@ -3,9 +3,10 @@ import { I18nProvider, useI18n } from '../i18n/I18nProvider'
 import type { Lang } from '../i18n/translations'
 import { setApiLang } from './api/client'
 import { AuthProvider, useAuth } from './auth'
-import { useRoute } from './router'
+import { go, useRoute } from './router'
 import { AuditScreen } from './screens/AuditScreen'
-import { AuthScreen } from './screens/AuthScreen'
+import { AccountScreen, PendingScreen } from './screens/AccountScreen'
+import { AuthScreen, ResetScreen, VerifyScreen } from './screens/AuthScreen'
 import { PatientScreen } from './screens/PatientScreen'
 import { PatientsScreen } from './screens/PatientsScreen'
 import { VisitsScreen } from './screens/VisitsScreen'
@@ -36,9 +37,15 @@ function Screens() {
   const { t } = useText()
   const route = useRoute()
   if (checking) return <Spinner label={t('loading')} />
-  if (!doctor) return <AuthScreen />
+  // one-time email links work signed in or not (they need no session)
+  if (route.name === 'verify') return <VerifyScreen token={route.token} />
+  if (route.name === 'reset') return <ResetScreen token={route.token} />
+  if (!doctor) return <AuthScreen route={route} />
+  if (!doctor.clinician_approved) return <PendingScreen created={route.name === 'patients' && route.google === 'created'} />
+  if (route.name === 'signin' || route.name === 'register' || route.name === 'forgot') return <Redirect />
   return (
     <Frame route={route}>
+      {route.name === 'account' && <AccountScreen google={route.google} />}
       {route.name === 'patients' && <PatientsScreen />}
       {route.name === 'patient' && <PatientScreen key={route.id} id={route.id} />}
       {route.name === 'visits' && <VisitsScreen />}
@@ -46,6 +53,11 @@ function Screens() {
       {route.name === 'audit' && <AuditScreen visit={route.visit} />}
     </Frame>
   )
+}
+
+function Redirect() {
+  useEffect(() => { go({ name: 'patients' }) }, [])
+  return null
 }
 
 export function RafiqApp() {

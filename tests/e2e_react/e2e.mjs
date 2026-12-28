@@ -13,6 +13,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { admin, linkIn, waitMail } from './accounts.mjs'
 
 const argv = process.argv.slice(2)
 const arg = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d }
@@ -27,6 +28,9 @@ const MODE = arg('--mode', 'sample')  // sample | upload (real file input) | mic
 const UPLOAD = arg('--upload')
 const SIZE = arg('--size', '1440x900')
 const [W, H] = SIZE.split('x').map(Number)
+const OUTBOX = arg('--outbox')  // the server's mail outbox (tests/e2e_react/serve_auth.py)
+const APP_DB = arg('--app-db')
+const PYTHON = arg('--python', 'python3')
 const CHROME = arg('--chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
 mkdirSync(OUT, { recursive: true })
 
@@ -115,20 +119,34 @@ async function shot(page, name) {
 const api = (page, method, path, body) => page.eval(`fetch('/api${path}', { method: '${method}', headers: { 'Content-Type': 'application/json' }, ${body ? `body: ${JSON.stringify(JSON.stringify(body))},` : ''} credentials: 'same-origin' }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))`)
 const busyIdle = (page) => waitFor(page, "![...document.querySelectorAll('button')].some((b) => b.disabled && b.dataset.testid === 'save-next')", 15000)
 
-async function signUp(page, username) {
+// Account: register with email + password, open the emailed confirmation link, clinical access from the admin
+// command, sign in. Returns the clinician id (what the audit log records), or null.
+async function signUp(page, email) {
   await page.eval(`[...document.querySelectorAll('[aria-pressed]')].find((b) => b.lang === '${UI}')?.click()`)
   await click(page, '[data-testid=auth-switch]')
-  await type(page, 'input[name=username]', username)
-  await type(page, 'input[name=display_name]', `Dr ${username}`)
+  await type(page, 'input[name=full_name]', `Dr ${email.split('@')[0]}`)
+  await type(page, 'input[name=email]', email)
+  await type(page, 'input[name=password]', 'synthetic e2e pass 2026')
+  await type(page, 'input[name=password_confirm]', 'synthetic e2e pass 2026')
+  await click(page, '[data-testid=auth-submit]')
+  const link = linkIn(await waitMail(OUTBOX, email), 'verify')
+  if (!link) return null
+  await page.send('Page.navigate', { url: link })
+  if (!(await waitFor(page, "document.querySelector('[data-testid=verified]')", 10000))) return null
+  admin(PYTHON, APP_DB, 'approve', email)
+  await click(page, '[data-testid=verified] button')
+  await type(page, 'input[name=email]', email)
   await type(page, 'input[name=password]', 'synthetic e2e pass 2026')
   await click(page, '[data-testid=auth-submit]')
-  return waitFor(page, "document.querySelector('[data-testid=sidebar]')", 15000)
+  if (!(await waitFor(page, "document.querySelector('[data-testid=sidebar]')", 15000))) return null
+  return (await api(page, 'GET', '/auth/me')).body.doctor.username
 }
 
 // ------------------------------------------------------------------ the visit
 const page = await openPage()
-const doctor = `dr.e2e${Date.now() % 100000}`
-record(await signUp(page, doctor), `${UI}: doctor account created and signed in`, doctor)
+const doctorEmail = `dr.e2e${Date.now() % 100000}@clinic.test`
+const doctor = await signUp(page, doctorEmail)
+record(doctor, `${UI}: doctor registered by email, confirmed, granted access and signed in`, doctor)
 const side = await page.eval(`(() => { const s = document.querySelector('[data-testid=sidebar]').getBoundingClientRect(); return { left: s.left, right: s.right, w: innerWidth } })()`)
 record(Math.abs(side.right - side.w) < 2, `${UI}: sidebar on the right`, JSON.stringify(side))
 
@@ -334,7 +352,7 @@ record(auditCalls === 0, 'no repeated requests while idle', `${auditCalls} audit
 
 // another doctor can not open this visit
 const other = await openPage()
-await signUp(other, `${doctor}x`)
+await signUp(other, `x.${doctorEmail}`)
 const peek = await api(other, 'GET', `/visits/${visitId}`)
 const peekAudio = await api(other, 'GET', `/visits/${visitId}/audio`)
 record(peek.status === 404 && peekAudio.status === 404, "another doctor gets 404 for this visit and its audio")

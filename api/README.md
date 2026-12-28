@@ -8,7 +8,8 @@ The API connects `frontend/` to the existing Python modules. It does not re-impl
 | Hand-off, draft, attribution checks, suggestions, note approval, referral, completion | `core/orchestrator.py` with `documentation_agent.draft_note` |
 | Audit trail (hash-chained, append-only) | `core/audit_log.py` |
 
-What the API adds: doctor accounts, sign-in sessions, patients, visit history and approved documents
+What the API adds: doctor accounts (email + password, or Continue with Google; see **[AUTH_SETUP.md](AUTH_SETUP.md)**
+for email delivery, the Google OAuth client and granting clinical access with `python -m api.admin`), sign-in sessions, patients, visit history and approved documents
 (`api/store.py`, SQLite in `data/encounters/rafiq_app.db`, ignored by git), and JSON for the browser (`api/visits.py`).
 
 ## Run
@@ -34,15 +35,25 @@ the model if it lives elsewhere. `RAFIQ_AUDIT_DB` keeps local use out of the tra
 | `RAFIQ_APP_DB` | `data/encounters/rafiq_app.db` | accounts, patients, visits, approved documents |
 | `RAFIQ_AUDIT_DB` | `data/audit.db` (tracked by git: set this) | audit log |
 | `RAFIQ_AUDIO_ROOT` | `data/sample_audio` | encounters are stored in `<root>/encounters/` (ignored by git) |
+| `RAFIQ_PUBLIC_URL` | `http://127.0.0.1:8000` | the address doctors open: emailed links and the Google redirect URI |
+| `RAFIQ_SMTP_HOST`, `_PORT`, `_SECURITY`, `_USER`, `_PASSWORD`, `RAFIQ_MAIL_FROM` | unset (no email: no registration) | email delivery, see AUTH_SETUP.md |
+| `RAFIQ_GOOGLE_CLIENT_ID`, `RAFIQ_GOOGLE_CLIENT_SECRET` | unset (Google button disabled) | Continue with Google, see AUTH_SETUP.md |
 | `RAFIQ_REGISTRATION_CODE` | unset (open sign-up) | when set, creating an account needs this code |
-| `RAFIQ_SECURE_COOKIE` | unset | `1` behind HTTPS |
+| `RAFIQ_SECURE_COOKIE` | unset | `1` behind HTTPS (automatic when `RAFIQ_PUBLIC_URL` is https) |
+
+Credentials only ever come from the environment. Keep them in a file outside the repository (AUTH_SETUP.md).
 
 ## Security
 
+- Accounts: sign-in by email after the address is confirmed (emailed link) or verified by Google; Google ID tokens are
+  verified on the server (RS256, issuer, audience, expiry, nonce, PKCE, state); an existing confirmed account is never
+  linked to Google automatically. Signing in never grants clinical access: an administrator grants it
+  (`python -m api.admin approve`), and every clinical route checks it. Details: AUTH_SETUP.md.
 - Passwords: scrypt with a random salt. 5 wrong passwords lock the account for 5 minutes; attempts are also limited
-  per client address. An unknown name gets the same answer as a wrong password.
+  per client address. An unknown address gets the same answer as a wrong password.
 - Sessions: random token in an HttpOnly, SameSite=Strict cookie; only its SHA-256 is stored; 12 hours.
-- Every request that changes something needs the `X-Rafiq-CSRF` header of the session.
+- Every request that changes something needs the `X-Rafiq-CSRF` header of the session (before sign-in the header
+  must still be present, which a cross-site form can not send).
 - A doctor sees only their own patients, visits, recordings and audit events; anything else is 404.
 - Consent, the review rules and the approval gates are enforced in Python (`ReviewFlow`, `Orchestrator`), whatever the
   browser sends. The approved transcript and the note can not be changed afterwards.
@@ -66,10 +77,20 @@ the model if it lives elsewhere. `RAFIQ_AUDIT_DB` keeps local use out of the tra
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest tests/test_api.py          # accounts, access, CSRF, input, workflow with real modules
-cd frontend && npm test                               # React: UI logic and the original prototype
-node tests/e2e_react/e2e.mjs --url http://127.0.0.1:8000/ --sample arabic_synthetic/e2e_knee_01 --lang ar \
-     --language ar --correct-from data/sample_audio/arabic_synthetic/e2e_knee_01/reference_utterances.json
+.venv/bin/python -m pytest tests/test_api.py tests/test_auth.py   # accounts (real SMTP to a local sink), Google
+                                                                   # (local OpenID provider), access, workflow
+cd frontend && npm test                                            # React: UI logic and the original prototype
+
+# browser tests: the real app with a local SMTP sink and a local OpenID provider in place of Google
+S=/tmp/rafiq_e2e && .venv-diarization/bin/python -m tests.e2e_react.serve_auth --port 8010 \
+     --outbox $S/outbox --app-db $S/app.db --audit-db $S/audit.db &
+node tests/e2e_react/auth_e2e.mjs --url http://127.0.0.1:8010/ --lang ar --outbox $S/outbox --app-db $S/app.db \
+     --python .venv-diarization/bin/python
+node tests/e2e_react/e2e.mjs --url http://127.0.0.1:8010/ --sample arabic_synthetic/e2e_knee_01 --lang ar \
+     --language ar --correct-from data/sample_audio/arabic_synthetic/e2e_knee_01/reference_utterances.json \
+     --outbox $S/outbox --app-db $S/app.db --python .venv-diarization/bin/python
 ```
 
-The last one is the real end-to-end run in Chrome (real Whisper, speaker identification, documentation agent).
+`auth_e2e.mjs` covers both sign-in methods; `e2e.mjs` is the real visit in Chrome (real Whisper, speaker
+identification, documentation agent). The email limit (10 per client in 15 minutes) means a fresh server for every
+two or three `auth_e2e` runs.

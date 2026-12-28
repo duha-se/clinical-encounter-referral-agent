@@ -26,28 +26,30 @@ function serve(r: Record<string, Handler>) {
 }
 afterEach(() => { vi.unstubAllGlobals(); calls.length = 0 })
 
-const doctor = { id: 1, username: 'dr.test', display_name: 'Dr Test' }
+const doctor = { id: 1, username: 'dr-0123456789', display_name: 'Dr Test', email: 'test@clinic.test', email_verified: true, clinician_approved: true, google_linked: false, has_password: true }
+const config = { registration_code_required: false, email_enabled: true, google_enabled: false, public_url: 'http://localhost:3000' }
 const patient = { id: 'pt_0123456789abcdef', full_name: 'Synthetic Patient', file_number: 'F-1', birth_year: 1970, sex: null, language: 'ar', created_at: 1, visits: 0, last_visit: null }
 const visit = (over: object = {}) => ({
   id: 'vis_0123456789abcdef', phase: 'new', patient, settings: { language: 'ar', model: 'turbo', device: 'auto', segmentation: 'sentence' },
   source: null, consent: { status: null, source: null, valid: false }, staged: false, error: null, error_text: null, timing: {},
   referral_module: false, ...over,
 })
-const signedIn = { 'GET /auth/me': () => ({ body: { doctor, csrf: 'csrf-1' } }) }
+const signedIn = { 'GET /auth/me': () => ({ body: { doctor, csrf: 'csrf-1' } }), 'GET /auth/config': () => ({ body: config }) }
+const signedOut = { 'GET /auth/me': () => ({ status: 401, body: { error: 'not_signed_in' } }), 'GET /auth/config': () => ({ body: config }) }
 
 describe('real app', () => {
   it('shows sign-in when there is no session and signs in', async () => {
     let session = false
     serve({
       'GET /auth/me': () => (session ? { body: { doctor, csrf: 'c' } } : { status: 401, body: { error: 'not_signed_in' } }),
-      'GET /auth/config': () => ({ body: { registration_code_required: false } }),
-      'POST /auth/login': (_m, b) => (b.password === 'right password' ? ((session = true), { body: { doctor, csrf: 'c' } }) : { status: 400, body: { error: 'login_failed' } }),
+      'GET /auth/config': () => ({ body: config }),
+      'POST /auth/login': (_m, b) => (b.password === 'right password' && b.email === 'test@clinic.test' ? ((session = true), { body: { doctor, csrf: 'c' } }) : { status: 400, body: { error: 'login_failed' } }),
       'POST /patients/search': () => ({ body: { patients: [] } }),
     })
     const user = userEvent.setup()
     render(<StrictMode><RafiqApp /></StrictMode>)
     await user.click(await screen.findByRole('button', { name: 'English' }))
-    await user.type(screen.getByLabelText(text.en.username), 'dr.test')
+    await user.type(screen.getByLabelText(text.en.email), 'test@clinic.test')
     await user.type(screen.getByLabelText(text.en.password), 'wrong')
     await user.click(screen.getByTestId('auth-submit'))
     expect(await screen.findByText(text.en.err_login_failed)).toBeTruthy()
@@ -56,6 +58,90 @@ describe('real app', () => {
     await user.click(screen.getByTestId('auth-submit'))
     expect(await screen.findByRole('heading', { level: 1, name: text.en.patientsTitle })).toBeTruthy()
     expect(screen.getByText('Dr Test')).toBeTruthy()
+  })
+
+  it('checks the registration form before sending it, and never signs in by registering', async () => {
+    window.location.hash = '#/register'
+    const sent: any[] = []
+    serve({ ...signedOut, 'POST /auth/register': (_m, b) => (sent.push(b), { status: 202, body: { status: 'check_email' } }) })
+    const user = userEvent.setup()
+    render(<RafiqApp />)
+    await user.click(await screen.findByRole('button', { name: 'English' }))
+    await user.type(screen.getByLabelText(text.en.displayName), 'Dr New')
+    await user.type(screen.getByLabelText(text.en.email), 'not-an-email')
+    await user.type(screen.getByLabelText(text.en.password), 'synthetic pass 2026')
+    await user.type(screen.getByLabelText(text.en.passwordConfirm), 'something else 2026')
+    await user.click(screen.getByTestId('auth-submit'))
+    expect(screen.getByText(text.en.v_email)).toBeTruthy()
+    expect(screen.getByText(text.en.v_mismatch)).toBeTruthy()
+    expect(screen.getByLabelText(text.en.email).getAttribute('aria-invalid')).toBe('true')
+    expect(sent).toHaveLength(0)  // nothing sent while the form has problems
+    await user.clear(screen.getByLabelText(text.en.email))
+    await user.type(screen.getByLabelText(text.en.email), 'new@clinic.test')
+    await user.clear(screen.getByLabelText(text.en.passwordConfirm))
+    await user.type(screen.getByLabelText(text.en.passwordConfirm), 'synthetic pass 2026')
+    await user.click(screen.getByTestId('auth-submit'))
+    expect(await screen.findByTestId('check-email')).toBeTruthy()
+    expect(sent[0]).toEqual({ full_name: 'Dr New', email: 'new@clinic.test', password: 'synthetic pass 2026', password_confirm: 'synthetic pass 2026' })
+    expect(calls.find((c) => c.path === '/auth/register')!.headers['X-Rafiq-CSRF']).toBe('-')
+  })
+
+  it('shows and hides the password, and offers Google only when the server has it', async () => {
+    window.location.hash = '#/signin'
+    serve(signedOut)
+    const user = userEvent.setup()
+    render(<RafiqApp />)
+    const input = await screen.findByLabelText(text.ar.password) as HTMLInputElement
+    expect(input.type).toBe('password')
+    await user.click(screen.getByRole('button', { name: text.ar.showPassword }))
+    expect(input.type).toBe('text')
+    await user.click(screen.getByRole('button', { name: text.ar.hidePassword }))
+    expect(input.type).toBe('password')
+    expect((screen.getByTestId('google-login') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(text.ar.googleOff)).toBeTruthy()
+  })
+
+  it('explains a Google answer that came back to the sign-in page', async () => {
+    window.location.hash = '#/signin?google=google_link_required'
+    serve({ ...signedOut, 'GET /auth/config': () => ({ body: { ...config, google_enabled: true } }) })
+    render(<RafiqApp />)
+    expect(await screen.findByText(text.ar.err_google_link_required)).toBeTruthy()
+    expect((screen.getByTestId('google-login') as HTMLButtonElement).disabled).toBe(false)
+    expect(window.location.hash).toBe('#/signin')  // the code is taken out of the address
+  })
+
+  it('offers to send the confirmation again when the email is not confirmed', async () => {
+    window.location.hash = '#/signin'
+    serve({ ...signedOut, 'POST /auth/login': () => ({ status: 403, body: { error: 'email_not_verified' } }),
+      'POST /auth/resend-verification': () => ({ status: 202, body: { status: 'check_email' } }) })
+    const user = userEvent.setup()
+    render(<RafiqApp />)
+    await user.type(await screen.findByLabelText(text.ar.email), 'test@clinic.test')
+    await user.type(screen.getByLabelText(text.ar.password), 'synthetic pass 2026')
+    await user.click(screen.getByTestId('auth-submit'))
+    expect(await screen.findByText(text.ar.err_email_not_verified)).toBeTruthy()
+    await user.click(screen.getByTestId('resend'))
+    await waitFor(() => expect(calls.some((c) => c.path === '/auth/resend-verification')).toBe(true))
+  })
+
+  it('confirms an email link once and removes the token from the address', async () => {
+    const token = 'A'.repeat(43)
+    window.location.hash = `#/verify/${token}`
+    const posted: any[] = []
+    serve({ ...signedOut, 'POST /auth/verify-email': (_m, b) => (posted.push(b), { body: { status: 'verified' } }) })
+    render(<StrictMode><RafiqApp /></StrictMode>)
+    expect(await screen.findByTestId('verified')).toBeTruthy()
+    expect(posted).toEqual([{ token }])
+    expect(window.location.hash).not.toContain(token)
+  })
+
+  it('shows nothing clinical to a signed-in doctor without clinical access', async () => {
+    window.location.hash = '#/patients'
+    serve({ ...signedIn, 'GET /auth/me': () => ({ body: { doctor: { ...doctor, clinician_approved: false }, csrf: 'c' } }) })
+    render(<RafiqApp />)
+    expect(await screen.findByTestId('pending')).toBeTruthy()
+    expect(screen.queryByTestId('sidebar')).toBeNull()
+    expect(calls.some((c) => c.path.startsWith('/patients') || c.path.startsWith('/visits'))).toBe(false)
   })
 
   it('sends the CSRF token and the language with every change', async () => {

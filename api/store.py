@@ -1,5 +1,11 @@
 """Application database (SQLite): doctors, sign-in sessions, patients, visits and approved documents.
 
+Accounts (since the email/Google sign-in): `doctors` gained email, email_verified_at, google_sub,
+clinician_approved and password_changed_at. The migration only adds columns and tables; it never deletes or rewrites
+an account, patient, visit or document. Accounts that existed before it keep the clinical access they already had
+(clinician_approved = 1); every account created after it starts without clinical access until an administrator
+grants it (api/admin.py). password_hash is '' for an account that has no Rafiq password (Google only).
+
 The clinical audit trail stays in core.audit_log (append-only, hash-chained); this database holds what the app needs
 to find things again. Every statement uses bound parameters. The file lives under data/encounters/ (ignored by git)
 unless RAFIQ_APP_DB says otherwise. Patient names are stored here and nowhere else in the app's own records; the audit
@@ -85,7 +91,59 @@ INSERT OR IGNORE INTO visit_encounters (visit_id, encounter_id)
     SELECT id, encounter_id FROM visits WHERE encounter_id IS NOT NULL;  -- databases from before visit_encounters
 CREATE TRIGGER IF NOT EXISTS documents_no_delete BEFORE DELETE ON documents
 BEGIN SELECT RAISE(ABORT, 'documents are append-only'); END;
+CREATE TABLE IF NOT EXISTS auth_tokens (    -- one-time links sent by email; only the SHA-256 is stored
+    token_sha   TEXT PRIMARY KEY,
+    doctor_id   INTEGER NOT NULL REFERENCES doctors(id),
+    purpose     TEXT NOT NULL,              -- verify_email | reset_password
+    created_at  REAL NOT NULL,
+    expires_at  REAL NOT NULL,
+    used_at     REAL
+);
+CREATE TABLE IF NOT EXISTS oauth_states (   -- Google sign-in in progress (10 minutes)
+    state_sha   TEXT PRIMARY KEY,
+    binding_sha TEXT NOT NULL,              -- ties the answer to the browser that started it
+    nonce       TEXT NOT NULL,
+    verifier    TEXT NOT NULL,              -- PKCE
+    intent      TEXT NOT NULL,              -- login | link
+    doctor_id   INTEGER REFERENCES doctors(id),
+    lang        TEXT NOT NULL,
+    expires_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS auth_events (    -- security events of accounts: no email, password, token or address
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts          REAL NOT NULL,
+    doctor_id   INTEGER,
+    event       TEXT NOT NULL,
+    method      TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS auth_events_no_update BEFORE UPDATE ON auth_events
+BEGIN SELECT RAISE(ABORT, 'auth events are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS auth_events_no_delete BEFORE DELETE ON auth_events
+BEGIN SELECT RAISE(ABORT, 'auth events are append-only'); END;
 """
+
+# Columns added to `doctors` by the email/Google sign-in. ALTER TABLE ... ADD COLUMN only: existing rows are kept.
+_DOCTOR_COLUMNS = (
+    ("email", "TEXT"),
+    ("email_verified_at", "REAL"),
+    ("google_sub", "TEXT"),
+    ("clinician_approved", "INTEGER NOT NULL DEFAULT 0"),
+    ("password_changed_at", "REAL"),
+)
+
+
+def _migrate(db: sqlite3.Connection) -> None:
+    have = {r[1] for r in db.execute("PRAGMA table_info(doctors)")}
+    missing = [(n, t) for n, t in _DOCTOR_COLUMNS if n not in have]
+    if missing:
+        for name, kind in missing:
+            db.execute(f"ALTER TABLE doctors ADD COLUMN {name} {kind}")  # names come from the fixed list above
+        if "clinician_approved" in dict(missing):
+            # every row here existed before this migration: it keeps the access it had. New accounts start at 0.
+            db.execute("UPDATE doctors SET clinician_approved = 1")
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_doctors_email ON doctors (email) WHERE email IS NOT NULL")
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_doctors_google ON doctors (google_sub) WHERE google_sub IS NOT NULL")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_tokens_doctor ON auth_tokens (doctor_id, purpose)")
 
 
 class Store:
@@ -95,6 +153,7 @@ class Store:
         self._lock = threading.RLock()
         with self._connect() as db:
             db.executescript(_DDL)
+            _migrate(db)
         try:
             os.chmod(self.path, 0o600)
         except OSError:

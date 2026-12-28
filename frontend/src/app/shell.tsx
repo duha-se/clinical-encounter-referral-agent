@@ -1,4 +1,4 @@
-import { Clock, LogOut, Stethoscope, Users } from 'lucide-react'
+import { Clock, LogOut, Stethoscope, UserRound, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Logo } from '../components/shell/Logo'
 import { languages } from '../i18n/translations'
@@ -10,6 +10,7 @@ const items = [
   { key: 'navPatients', icon: Users, route: { name: 'patients' }, match: ['patients', 'patient'] },
   { key: 'navVisits', icon: Stethoscope, route: { name: 'visits' }, match: ['visits', 'visit'] },
   { key: 'navAudit', icon: Clock, route: { name: 'audit' }, match: ['audit'] },
+  { key: 'navAccount', icon: UserRound, route: { name: 'account' }, match: ['account'] },
 ] as const
 
 /** The sidebar is on the RIGHT in every language: in RTL a row starts on the right, in LTR the row is reversed. */
@@ -44,7 +45,7 @@ export function Frame({ route, children }: { route: Route; children: ReactNode }
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-muted">{t('signedInAs')}:</span>
               <span className="font-semibold">{doctor.display_name}</span>
-              <bdi dir="ltr" className="rounded-full bg-oat/50 px-2 py-0.5 text-xs">{doctor.username}</bdi>
+              <bdi dir="ltr" className="rounded-full bg-oat/50 px-2 py-0.5 text-xs" data-testid="doctor-email">{doctor.email ?? doctor.username}</bdi>
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
