@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@theme {
+  --color-olive: #405438;
+  --color-olive-dark: #2f3f29;
+  --color-ivory: #f7f3eb;
+  --color-oat: #d9ccbd;
+  --color-sage: #a5af96;
+  --color-sage-soft: #e6e9de;
+  --color-sage-muted: #cbd3bf;
+  --color-espresso: #302a24;
+  --color-muted: #655c52;
+  --color-amber-ink: #7a4708;
+  --color-amber-soft: #fbead0;
+  --color-amber-line: #d9a85c;
+  --color-terracotta: #8f3f27;
+  --font-sans: system-ui, -apple-system, "Segoe UI", "Noto Sans Arabic", "Noto Sans Hebrew", Arial, sans-serif;
+  --font-ruqaa: "Aref Ruqaa", "Geeza Pro", serif;
+  --font-wordmark: "Noto Naskh Arabic", "Geeza Pro", "Noto Serif Hebrew", Georgia, serif;
+}
+
+@layer base {
+  html { font-size: 100%; }
+  body { @apply bg-ivory text-espresso font-sans text-base leading-relaxed; margin: 0; }
+  :focus-visible { outline: 3px solid var(--color-amber-ink); outline-offset: 2px; }
+  .on-dark :focus-visible { outline-color: var(--color-ivory); }
+  button:not(:disabled) { cursor: pointer; }
+}
