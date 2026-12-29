@@ -1,6 +1,6 @@
 """The Ministry of Health price list (CSV), loaded read-only into memory.
 
-The CSV is local data and is not committed (``services_guide/data/``). Without
+The CSV is committed (``services_guide/data/moh_services_ar.csv``, see MOH_DATA.md). Without
 it the Services Guide works as before, on the 12 curated services only.
 
 Facts about the file that the code must respect:

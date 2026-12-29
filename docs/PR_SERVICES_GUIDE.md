@@ -110,11 +110,11 @@ Duha's and the team's:
 Note schema, transcript schema, the state machine, `api/security.py` and `api/store.py` are unchanged.
 `api/README.md` still says the referral module is not in the repository.
 
-## Open decision: the price-list CSV and git
+## The price-list CSV
 
-`services_guide/data/` is ignored. Without the file the server searches and refers to the 12 curated services only,
-and tariffs show as "not in the file". Whether the Ministry's file may be committed (terms of use, updates) is not
-decided.
+Decided: `services_guide/data/moh_services_ar.csv` (2,319 services, 616 KB) is committed. It is the Ministry of
+Health's public price list, effective 1 December 2026, with **machine-translated** Arabic names that are not medically
+reviewed. Everything else under `services_guide/data/` stays out of git. See `services_guide/MOH_DATA.md`.
 
 All curated codes are `unverified` in `services.db` and all 2,319 Arabic names of the current file are
 `machine_unreviewed`. The screen marks the machine names; it does not show the code verification status.
@@ -123,7 +123,7 @@ All curated codes are `unverified` in `services.db` and all 2,319 Arabic names o
 
 ```
 pip install -r requirements.txt
-# put the price list at services_guide/data/moh_services_ar.csv (or data/moh/, or set RAFIQ_MOH_CSV)
+# the price list is in the repository (services_guide/data/moh_services_ar.csv)
 python -m services_guide.moh_catalog   # report on the file
 python -m services_guide.moh_index     # once: downloads multilingual-e5-small, builds the cache (about 5 minutes on a CPU)
 cd frontend && npm install && npm run build && cd ..

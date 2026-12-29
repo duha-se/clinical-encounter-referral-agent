@@ -468,8 +468,8 @@ Agreed: **Option A**.
 
 Manual search (`GET /api/services/search`) covers the 12 curated services **and** the MoH price list.
 
-**Data (local, never committed):** `services_guide/data/moh/moh_services_ar.csv` or
-`services_guide/data/moh_services_ar.csv` (or `RAFIQ_MOH_CSV`). Without it, search works on the 12 services only.
+**Data:** `services_guide/data/moh_services_ar.csv`, committed (see [MOH_DATA.md](MOH_DATA.md)); `data/moh/` or
+`RAFIQ_MOH_CSV` name another copy. Without a file, search works on the 12 services only.
 
 ```
 python -m services_guide.moh_catalog   # report: rows, unique codes, empty and zero prices

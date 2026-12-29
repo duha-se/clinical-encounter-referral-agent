@@ -287,8 +287,8 @@ def test_curated_services_keep_their_manual_names_and_codes(index, seed):
     assert own and own[0]["name_ar"] == seed["name_ar"] and own[0]["name_ar_source"] == "team_manual"
 
 
-# ---- the real list (local data, not committed) -------------------------------------------------------------------
-@pytest.mark.skipif(REAL_CSV is None, reason="services_guide/data/ is not on this machine")
+# ---- the real list (services_guide/data/moh_services_ar.csv) --------------------------------------------------------
+@pytest.mark.skipif(REAL_CSV is None, reason="price list not found")
 class TestRealList:
     def test_rows_unique_codes_and_the_known_price_gaps(self):
         table = load_table(REAL_CSV)
@@ -302,7 +302,7 @@ class TestRealList:
 @pytest.fixture(scope="module")
 def real_index(tmp_path_factory):
     if REAL_CSV is None:
-        pytest.skip("services_guide/data/ is not on this machine")
+        pytest.skip("price list not found")
     if not list(moh_index.cache_dir().glob("passages-*.npz")):
         pytest.skip("no embedding cache: run python -m services_guide.moh_index")
     with pytest.MonkeyPatch.context() as patch:
