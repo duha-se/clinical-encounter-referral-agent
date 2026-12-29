@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, Check, FileText, Lock } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ApiFailure, type ApiClient } from '../../api/client'
-import type { CatalogService, Referral, Suggestions } from '../../api/types'
+import type { CatalogService, Referral, ReferralExtras, Suggestions } from '../../api/types'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -49,7 +49,7 @@ export function ReferralFlow() {
           </Button>
         </Card>
       ) : state === 'referral_ready' && visit.referral ? (
-        <ReferralResult referral={visit.referral} />
+        <ReferralResult referral={visit.referral} extras={visit.referralExtras ?? null} />
       ) : state === 'completed' ? (
         <Card><p className="text-lg font-semibold">{t('rfDone')}</p></Card>
       ) : (
@@ -153,9 +153,9 @@ function Selected({ client, service }: { client: ApiClient; service: CatalogServ
   return (
     <Card aria-labelledby="selected-title" className="space-y-4">
       <h2 id="selected-title" className="text-xl font-bold">{t('rfSelectedTitle')}</h2>
-      <ServiceNamesView names={shown.name} />
+      <ServiceNamesView names={shown.name} arSource={shown.name_ar_source} />
       <div className="flex flex-wrap items-center gap-2">
-        <Badge><span>{t('rfCategory')}: <CategoryText category={shown.category} /></span></Badge>
+        {shown.category && <Badge><span>{t('rfCategory')}: <CategoryText category={shown.category} /></span></Badge>}
         {moh ? (
           <>
             <span>{t('rfMohCode')}: <bdi dir="ltr" className="font-semibold">{moh.code}</bdi></span>
@@ -211,7 +211,7 @@ function Selected({ client, service }: { client: ApiClient; service: CatalogServ
   )
 }
 
-function ReferralResult({ referral }: { referral: Referral }) {
+function ReferralResult({ referral, extras }: { referral: Referral; extras: ReferralExtras | null }) {
   const { t } = useI18n()
   const secretary = (referral.next_step ?? (referral.needs_form17 ? 'secretary' : 'referral_ready')) === 'secretary'
   return (
@@ -221,7 +221,7 @@ function ReferralResult({ referral }: { referral: Referral }) {
         <Check aria-hidden className="size-7 shrink-0 text-olive" />
         {t(secretary ? 'rfGoSecretary' : 'rfReady')}
       </p>
-      <ServiceNamesView names={referral.service.name} />
+      <ServiceNamesView names={extras?.full_name ?? referral.service.name} arSource={extras?.name_ar_source} />
       <ul className="space-y-1">
         {referral.service.codes.map((c) => {
           const key = authorityKey(c.authority)
@@ -234,6 +234,23 @@ function ReferralResult({ referral }: { referral: Referral }) {
           )
         })}
       </ul>
+      {extras?.tariffs && (
+        <div>
+          <p className="font-semibold">{t('rfTariffs')}</p>
+          <ul>
+            {(['A', 'B', 'C'] as const).map((tier) => {
+              const price = extras.tariffs![`price_${tier}`]
+              return (
+                <li key={tier}>
+                  {t('rfTariffName')} <bdi dir="ltr">{tier}</bdi>:{' '}
+                  {price === null ? t('rfTariffMissing') : <bdi dir="ltr">₪{price}</bdi>}
+                </li>
+              )
+            })}
+          </ul>
+          <p className="text-sm text-muted"><bdi dir="ltr">{extras.tariffs.effective_date}</bdi></p>
+        </div>
+      )}
       {referral.required_actions && referral.required_actions.length > 0 && (
         <div>
           <p className="font-semibold">{t('rfRequired')}</p>

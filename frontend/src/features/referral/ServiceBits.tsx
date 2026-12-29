@@ -6,14 +6,15 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { categoryKey, codeFor, codesOf, nameIn, otherLangs } from './serviceView'
 
 /** The name in the interface language first, then the other two, each with its own language and direction. */
-export function ServiceNamesView({ names }: { names: ServiceNames }) {
-  const { lang } = useI18n()
+export function ServiceNamesView({ names, arSource }: { names: ServiceNames; arSource?: string }) {
+  const { t, lang } = useI18n()
   return (
     <span className="block">
       <span lang={lang} dir="auto" className="block text-lg font-bold">{nameIn(names, lang)}</span>
       {otherLangs(lang).map((l) => (
         <span key={l} lang={l} dir="auto" className="block text-sm text-muted">{nameIn(names, l)}</span>
       ))}
+      {arSource === 'machine_unreviewed' && <Badge>{t('rfMachineName')}</Badge>}
     </span>
   )
 }
@@ -37,14 +38,17 @@ export function ServiceSummary({ service }: { service: CatalogService }) {
   const moh = codeFor(codesOf(service), 'moh')
   return (
     <span className="flex flex-wrap items-center gap-2 text-sm">
-      <Badge><span>{t('rfCategory')}: <CategoryText category={service.category} /></span></Badge>
+      {service.category && <Badge><span>{t('rfCategory')}: <CategoryText category={service.category} /></span></Badge>}
       {moh ? (
         <>
           <span>{t('rfMohCode')}: <bdi dir="ltr" className="font-semibold">{moh.code}</bdi></span>
           <CodeStatus status={moh.verification_status} />
         </>
       ) : (
-        <span className="text-muted">{t('rfMohCode')}: {t('rfNoCode')}</span>
+        // Price-list names are alike, so their code is shown before the choice; the 12 curated ones keep theirs.
+        <span className="text-muted">
+          {t('rfMohCode')}: {service.service_id.startsWith('moh_') ? <bdi dir="ltr">{service.code}</bdi> : t('rfNoCode')}
+        </span>
       )}
       {service.requires_doctor_selection && <Badge tone="warning">{t('rfPartial')}</Badge>}
     </span>
@@ -64,7 +68,7 @@ export function ServiceCard({
   const { t, lang } = useI18n()
   return (
     <li className="space-y-2 rounded-xl border border-oat p-3">
-      <ServiceNamesView names={service.name} />
+      <ServiceNamesView names={service.name} arSource={service.name_ar_source} />
       <ServiceSummary service={service} />
       <Button
         variant={chosen ? 'primary' : 'secondary'}

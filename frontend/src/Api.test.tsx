@@ -218,6 +218,34 @@ describe('referral: the doctor\'s flow', () => {
   })
 })
 
+describe('referral: a price-list service', () => {
+  it('labels the machine-translated name and shows the tariffs between institutions only for Form 17', async () => {
+    const { fake, user } = await approvedVisit()
+    const real = fake.client.createReferral
+    fake.client.createReferral = async (id, body) => {
+      const response = await real(id, body)
+      response.encounter.referral_extras = {
+        name_ar_source: 'machine_unreviewed',
+        full_name: response.encounter.referral!.service.name,
+        tariffs: { effective_date: '2026-12-01', price_A: 100, price_B: 200, price_C: null },
+      }
+      return response
+    }
+    await user.click(button(en.toReferral))
+    await user.click(await screen.findByRole('button', { name: /Choose: Lower extremity joints MRI/ }))
+    const selected = within(await screen.findByRole('region', { name: en.rfSelectedTitle }))
+    await waitFor(() => expect(selected.getByRole<HTMLButtonElement>('button', { name: en.rfCodeDetails }).disabled).toBe(false))
+    await user.click(selected.getByRole('radio', { name: en.rfYes }))
+    await user.click(selected.getByRole('button', { name: en.rfCreate }))
+
+    expect(await screen.findByText(en.rfMachineName)).toBeTruthy()
+    const tariffs = screen.getByText(en.rfTariffs).parentElement!
+    expect(tariffs.textContent).toContain('₪100')
+    expect(tariffs.textContent).toContain('₪200')
+    expect(tariffs.textContent).toContain(en.rfTariffMissing)
+  })
+})
+
 describe('referral: search of the services catalog', () => {
   /** Real timers to get to the referral page, then fake ones so the 300 ms debounce can be measured exactly. */
   async function openSearch() {

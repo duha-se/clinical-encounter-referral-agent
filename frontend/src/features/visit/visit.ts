@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { ApiClient } from '../../api/client'
-import type { EncounterState, Referral } from '../../api/types'
+import type { EncounterState, Referral, ReferralExtras } from '../../api/types'
 import type { ReviewStatus, Section, Segment, Speaker } from '../../domain/types'
 import type { Lang } from '../../i18n/translations'
 
@@ -75,6 +75,7 @@ export interface Visit {
   encounterId: string | null
   state: EncounterState | null
   referral: Referral | null
+  referralExtras?: ReferralExtras | null
   createReferral(serviceId: string, needsForm17: boolean): Promise<boolean>
   completeWithoutReferral(): Promise<boolean>
   recordReferralPreview(): void

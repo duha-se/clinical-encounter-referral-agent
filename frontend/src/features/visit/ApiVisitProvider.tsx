@@ -150,6 +150,7 @@ export function ApiVisitProvider({ client, children }: { client: ApiClient; chil
       encounterId: encounter?.encounter_id ?? null,
       state: encounter?.state ?? null,
       referral: encounter?.referral ?? null,
+      referralExtras: encounter?.referral_extras ?? null,
       createReferral: async (serviceId, needsForm17) =>
         (await step((enc) =>
           client.createReferral(enc, { service_id: serviceId, needs_form17: needsForm17, decided_by: DOCTOR_ID }),

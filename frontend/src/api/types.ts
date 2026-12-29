@@ -44,12 +44,20 @@ export interface Referral {
   }
 }
 
+/** Optional, derived by the API; not part of referral.schema.json. */
+export interface ReferralExtras {
+  name_ar_source: string
+  full_name: Record<'ar' | 'he' | 'en', string>
+  tariffs: { effective_date: string; price_A: number | null; price_B: number | null; price_C: number | null } | null
+}
+
 export interface Encounter {
   encounter_id: string
   state: EncounterState
   transcript: { segments: Segment[] } | null
   note: Note | null
   referral: Referral | null
+  referral_extras?: ReferralExtras | null
 }
 
 export interface StepResponse {
@@ -81,13 +89,16 @@ export interface CatalogService {
   reason?: string
   /** The name or keyword the search matched, cut into [text, isMatched] pieces for highlighting. */
   matched_parts?: [string, boolean][]
+  /** Price-list fields. ``machine_unreviewed`` means the Arabic name is a machine translation. */
+  code?: string
+  name_ar_source?: string
 }
 
 export interface SearchResult {
   status: 'found' | 'candidates' | 'not_found' | string
   matches: CatalogService[]
   candidates: CatalogService[]
-  excluded: { service_id: string; name?: ServiceNames; reason?: string }[]
+  excluded: { service_id: string; name?: ServiceNames; reason?: string; name_ar_source?: string }[]
 }
 
 export interface SuggestionItem {

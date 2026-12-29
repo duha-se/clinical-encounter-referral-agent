@@ -148,7 +148,7 @@ export function ServiceSearch({
                 className={`cursor-pointer space-y-2 border-b border-oat p-3 last:border-b-0 hover:bg-oat/60 ${index === active ? 'bg-oat' : ''}`}
               >
                 <span className="flex items-start justify-between gap-2">
-                  <ServiceNamesView names={service.name} />
+                  <ServiceNamesView names={service.name} arSource={service.name_ar_source} />
                   {service.service_id === chosenId && <Check aria-label={t('rfChosen')} className="size-5 shrink-0 text-olive" />}
                 </span>
                 {service.matched_parts && (
@@ -177,7 +177,7 @@ export function ServiceSearch({
           <ul className="space-y-2">
             {result.excluded.map((e) => (
               <li key={e.service_id} className="rounded-xl border border-dashed border-amber-line p-3">
-                {e.name && <ServiceNamesView names={e.name} />}
+                {e.name && <ServiceNamesView names={e.name} arSource={e.name_ar_source} />}
                 <p className="text-sm text-amber-ink">{t('rfNeedsReview')}</p>
               </li>
             ))}
