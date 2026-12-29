@@ -223,7 +223,7 @@ describe('referral: search of the services catalog', () => {
   async function openSearch() {
     const ctx = await approvedVisit()
     await ctx.user.click(button(en.toReferral))
-    const box = await screen.findByRole('searchbox', { name: en.rfSearchLabel })
+    const box = await screen.findByRole('combobox', { name: en.rfSearchLabel })
     vi.useFakeTimers()
     // Testing Library only drives fake timers when it sees a `jest` global (it does not know about vitest).
     vi.stubGlobal('jest', { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) })
@@ -255,7 +255,7 @@ describe('referral: search of the services catalog', () => {
     expect(screen.getByText(en.rfSearching)).toBeTruthy()
 
     await act(async () => fake.release({ status: 'found', matches: [MRI], candidates: [], excluded: [] }))
-    const results = within(screen.getByRole('list', { name: en.rfSearchTitle }))
+    const results = within(screen.getByRole('listbox', { name: en.rfSearchTitle }))
     expect(results.getByText(MRI.name.en)).toBeTruthy()
     expect(results.getByText(MRI.name.ar)).toBeTruthy()
     expect(results.getByText(MRI.name.he)).toBeTruthy()
@@ -264,7 +264,7 @@ describe('referral: search of the services catalog', () => {
     expect(results.getByText(en.rfUnverified)).toBeTruthy()
     expect(screen.queryByText(en.rfSearching)).toBeNull()
 
-    await user.click(results.getByRole('button', { name: /Choose: Lower extremity joints MRI/ }))
+    await user.click(results.getByRole('option', { name: /Lower extremity joints MRI/ }))
     await settle(0)
     expect(screen.getByRole('region', { name: en.rfSelectedTitle })).toBeTruthy()
   })
@@ -273,7 +273,7 @@ describe('referral: search of the services catalog', () => {
     const { fake, user, box } = await openSearch()
     await user.type(box, 'رنين الركبة')
     await settle(300)
-    expect(screen.getByRole('list', { name: en.rfSearchTitle })).toBeTruthy()
+    expect(screen.getByRole('listbox', { name: en.rfSearchTitle })).toBeTruthy()
     await user.clear(box)
     await user.type(box, '73721')
     await settle(300)
@@ -281,10 +281,48 @@ describe('referral: search of the services catalog', () => {
     await user.clear(box)
     await user.type(box, 'mamm')
     await settle(300)
-    const results = within(screen.getByRole('list', { name: en.rfSearchTitle }))
+    const results = within(screen.getByRole('listbox', { name: en.rfSearchTitle }))
     expect(results.getByText(MAMMO.name.en)).toBeTruthy()
     expect(results.getByText(en.rfPartial)).toBeTruthy()
     expect(results.getByText(new RegExp(en.rfNoCode))).toBeTruthy() // a candidate has no code until it is chosen
+  })
+
+  it('chooses with the arrow keys and Enter, never by Enter alone, and closes with Escape', async () => {
+    const { fake, user, box } = await openSearch()
+    fake.hold = true
+    await user.type(box, 'mri')
+    await settle(300)
+    await act(async () => fake.release({ status: 'candidates', matches: [], candidates: [MAMMO, MRI], excluded: [] }))
+    const options = () => screen.getAllByRole('option')
+    expect(box.getAttribute('aria-expanded')).toBe('true')
+    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'false'])
+
+    await user.keyboard('{Enter}') // nothing is highlighted, so nothing is chosen
+    await settle(0)
+    expect(screen.queryByRole('region', { name: en.rfSelectedTitle })).toBeNull()
+
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}') // wraps back to the first
+    expect(box.getAttribute('aria-activedescendant')).toBe(options()[0]!.id)
+    await user.keyboard('{ArrowUp}')
+    expect(box.getAttribute('aria-activedescendant')).toBe(options()[1]!.id)
+
+    await user.keyboard('{Escape}')
+    expect(box.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('option')).toBeNull()
+    expect((box as HTMLInputElement).value).toBe('mri')
+
+    await user.keyboard('{ArrowDown}{Enter}')
+    await settle(0)
+    expect(box.getAttribute('aria-expanded')).toBe('false')
+    const chosen = within(screen.getByRole('region', { name: en.rfSelectedTitle }))
+    expect(chosen.getByText(MAMMO.name.en)).toBeTruthy()
+  })
+
+  it('highlights the matched part of the name', async () => {
+    const { user, box } = await openSearch()
+    await user.type(box, 'mamm')
+    await settle(300)
+    expect(screen.getByRole('listbox').querySelector('mark')?.textContent).toBe('Mamm')
   })
 
   it('says so when the guide has nothing, and shows the API reason code on an error', async () => {

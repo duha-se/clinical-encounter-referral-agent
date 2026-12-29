@@ -10,6 +10,9 @@
       "expect_matches": [
         "svc_ecg"
       ],
+      "expect_candidates": [
+        "svc_echo_tte_adult"
+      ],
       "select": "svc_ecg",
       "expect_selection": "pending",
       "expect_codes": [

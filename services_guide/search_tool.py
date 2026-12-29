@@ -20,9 +20,16 @@ Safety rules ("models propose, code decides"; the doctor decides last):
   general CT code), the service is not matched. It is returned under
   ``excluded`` with a reason and **without any code**, and the overall status
   becomes ``needs_review``.
-* Partial typing in manual search (e.g. "mammo") gives ``candidates`` only:
+* Manual search suggests while the doctor types: part of a word, anywhere in a
+  name or keyword, and small typos (rapidfuzz). These are ``candidates`` only:
   never ``found``, and without codes. The doctor must pick one explicitly with
   ``select_service()``, which is the only way a candidate gets its codes.
+  Ranking: exact > prefix > substring > fuzzy, at most ``MAX_RESULTS`` results.
+* In manual search a typed code (e.g. "73721") matches that code only, exactly.
+* A negated or conflicting query goes to ``excluded`` in manual search too.
+* Conflict and negation words are also recognised with one typo ("contrst"),
+  in manual search and in the plan. The "without contrast" exemption is not:
+  it must be typed correctly, so a doubtful text goes to the doctor.
 * Plan matching handles each mentioned service on its own: matched services
   are kept, services needing review stay visible under ``excluded`` (never
   hidden, never given a code), and a negation affects only the service it is
@@ -47,8 +54,11 @@ Result shape (plain dicts, JSON-serializable)::
      "excluded":   [ {service_id, name{ar,he,en}, category, reason_code, reason,
                       conflict_term, ...} ]}
 
+Manual search adds ``matched_parts`` to matches and candidates: ``matched_term``
+cut into ``[text, is_matched]`` pieces, for highlighting.
+
 Status priority: ``needs_review`` (anything excluded) > ``found`` (confirmed
-exact matches) > ``candidates`` (partial typing only) > ``not_found``.
+exact matches) > ``candidates`` (partial or fuzzy only) > ``not_found``.
 """
 from __future__ import annotations
 
@@ -61,15 +71,23 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Iterable, Mapping
 
+from rapidfuzz import fuzz
+from rapidfuzz.distance import OSA
+
 from services_guide.normalization import normalize
 from services_guide.seed_services import DEFAULT_DB_PATH, SCHEMA_VERSION, check_sqlite_version
 
 MAX_QUERY_LENGTH = 2000  # same limit as a note statement (note.schema.json)
-MIN_PARTIAL_LENGTH = 3   # manual search: shortest typed prefix that is completed
+MIN_PARTIAL_LENGTH = 3   # manual search: shortest typed text that gives suggestions
+MIN_FUZZY_LENGTH = 4     # shorter words are never typo-matched ("CTA" is not "CT")
+FUZZY_THRESHOLD = 80     # rapidfuzz ratio (0-100); 75 would accept "hand" for "head"
+MAX_RESULTS = 8          # manual search: matches + candidates
 
 SCORE_EXACT_FULL = 1.0     # the whole query is a service name or keyword
 SCORE_EXACT_PART = 0.8     # a name or keyword appears inside a longer text
-SCORE_PARTIAL = 0.5        # manual search only: the query is the start of a term
+SCORE_PARTIAL = 0.5        # manual search only: every typed word starts a word of a term
+SCORE_SUBSTRING = 0.4      # manual search only: a typed word is inside a word of a term
+SCORE_FUZZY = 0.3          # manual search only: a typo; multiplied by the similarity
 
 
 class CatalogError(RuntimeError):
@@ -108,6 +126,23 @@ def _variants(token: str) -> frozenset[str]:
     return frozenset(forms)
 
 
+# Correct words that are one letter away from a conflict or negation word.
+_NOT_TYPOS = frozenset({"cancer",   # cancel
+                        "done"})    # dont
+
+
+def _is_typo(typed: str, word: str) -> bool:
+    """``typed`` is ``word`` with one typo. Used only to send a text to the doctor, never to match a service."""
+    if typed in _NOT_TYPOS or typed.isdigit() or word.isdigit():
+        return False
+    if len(word) >= 4:          # one letter missing, extra, wrong, or two swapped
+        return OSA.distance(typed, word, score_cutoff=1) <= 1
+    # Short words: any edit would turn "no" into "on", so only a doubled letter or a swap in a 3-letter word.
+    if len(typed) == len(word) + 1:
+        return any(typed == word[:i + 1] + word[i:] for i in range(len(word)))
+    return len(word) == 3 and len(typed) == 3 and sorted(typed) == sorted(word) and OSA.distance(typed, word) == 1
+
+
 @dataclass(frozen=True)
 class _Phrase:
     text: str                       # original wording (for reasons shown to the doctor)
@@ -117,15 +152,20 @@ class _Phrase:
     def of(cls, text: str) -> "_Phrase":
         return cls(text, tuple(_variants(t) for t in tokenize(text)))
 
-    def spans(self, query: tuple[frozenset[str], ...]) -> list[tuple[int, int]]:
-        """Every (start, end) where this phrase occurs as consecutive query tokens."""
+    def spans(self, query: tuple[frozenset[str], ...], *, typos: bool = False) -> list[tuple[int, int]]:
+        """Every (start, end) where this phrase occurs as consecutive query tokens.
+
+        ``typos=True`` (conflict and negation words only) also accepts one typo per word.
+        """
         n = len(self.variants)
         if n == 0:
             return []
         return [
             (i, i + n)
             for i in range(len(query) - n + 1)
-            if all(self.variants[k] & query[i + k] for k in range(n))
+            if all(self.variants[k] & query[i + k]
+                   or (typos and any(_is_typo(a, b) for a in query[i + k] for b in self.variants[k]))
+                   for k in range(n))
         ]
 
 
@@ -292,7 +332,7 @@ _NEGATION_BEFORE = tuple(map(_Phrase.of, (
     "رفض", "رفضت",
 )))
 _NEGATION_ADJACENT = tuple(map(_Phrase.of, (
-    "no", "not", "לא", "ולא", "אין", "ואין", "لا", "ولا",
+    "no", "not", "לא", "ולא", "אין", "ואין", "لا", "ولا", "ما", "وما",
 )))
 _NEGATION_AFTER = tuple(map(_Phrase.of, (
     "not needed", "not required", "not indicated", "cancelled", "canceled", "refused", "declined",
@@ -439,22 +479,148 @@ def _best_exact(service: CatalogService, query: _Query):
     return best
 
 
-def _best_partial(service: CatalogService, typed: tuple[str, ...]):
-    """Manual search: the query is a name or keyword still being typed (e.g. "mammo").
+# --------------------------------------------------------------------------
+# Suggestions while typing (manual search only; plan matching never uses this)
+# --------------------------------------------------------------------------
+# Extra words for manual search only. They are not catalog keywords on purpose,
+# so plan matching never reads them. Team-proposed; needs review.
+SEARCH_ALIASES: Mapping[str, tuple[tuple[str, str], ...]] = MappingProxyType({
+    "svc_mri_knee": (("ar", "برك"),),     # Hebrew "ברך" (knee) as typed in Arabic letters
+    "svc_xray_knee": (("ar", "برك"),),
+})
 
-    The last query word must be a *truncated* word of the term: a complete word
-    such as "MRI" is not completed, so a bare "MRI" never becomes brain MRI.
+# Words that change the meaning of a request: typed in full or not at all, so
+# "with contr..." is never completed into "without contrast".
+_WHOLE_WORDS = frozenset(w for text in ("with", "without", "עם", "בלי", "ללא", "مع", "بدون", "بلا", "دون")
+                         for w in tokenize(text))
+
+
+def _word_match(typed: frozenset[str], word: str) -> tuple[int, float, str, int] | None:
+    """How one typed word matches one word of a term: (tier, similarity, part, start) or None.
+
+    Tier 0 = prefix, 1 = substring, 2 = fuzzy. ``part``/``start`` locate the matched letters in ``word``.
     """
-    if not typed or len(" ".join(typed)) < MIN_PARTIAL_LENGTH or len(typed[-1]) < 2:
+    forms = sorted(typed, key=len, reverse=True)
+    if typed & _WHOLE_WORDS:
+        return (0, 1.0, word, 0) if word in typed else None
+    stems = sorted(_variants(word), key=len, reverse=True)
+    for form in forms:
+        for stem in stems:
+            if stem.startswith(form):
+                return 0, 1.0, form, len(word) - len(stem)
+    for form in forms:
+        if len(form) >= MIN_PARTIAL_LENGTH and not form.isdigit() and form in word:
+            return 1, 1.0, form, word.index(form)
+    # Typos are compared without prefixes: a shared "ال" must not make "knee" (الركبة) look like "neck" (الرقبة).
+    form, stem = min(forms, key=len), min(stems, key=len)
+    if len(form) < MIN_FUZZY_LENGTH or form.isdigit():
         return None
-    head, last = typed[:-1], typed[-1]
-    for term in service.terms:
-        words = tokenize(term.phrase.text)
-        for i in range(len(words) - len(typed) + 1):
-            word = words[i + len(head)]
-            if words[i:i + len(head)] == head and word.startswith(last) and len(word) > len(last):
-                return term
+    targets = [stem]
+    if len(form) > MIN_FUZZY_LENGTH:   # a typo in a word that is still being typed
+        targets += [stem[:len(form)], stem[:len(form) + 1]]
+    best = max(fuzz.ratio(form, target) for target in targets)
+    if best >= FUZZY_THRESHOLD:
+        return 2, best / 100, word, 0
     return None
+
+
+def _term_match(typed: tuple[frozenset[str], ...], term: _Term):
+    """Every typed word must match a word of this one term: (tier, similarity, hits, words) or None."""
+    words = tokenize(term.phrase.text)
+    hits = []
+    for variants in typed:
+        options = [(m[0], -m[1], i, m) for i, word in enumerate(words) if (m := _word_match(variants, word))]
+        if not options:
+            return None
+        _, _, index, match = min(options)
+        hits.append((index, match))
+    return max(m[0] for _, m in hits), min(m[1] for _, m in hits), hits, words
+
+
+def _best_partial(service: CatalogService, typed: tuple[frozenset[str], ...]):
+    """The best prefix, substring or fuzzy match of one service: (tier, similarity, term, hits, words)."""
+    if not typed or len(" ".join(max(v, key=len) for v in typed)) < MIN_PARTIAL_LENGTH:
+        return None
+    aliases = tuple(_Term(_Phrase.of(word), "keyword", lang)
+                    for lang, word in SEARCH_ALIASES.get(service.service_id, ()))
+    best = None
+    for term in service.terms + aliases:
+        found = _term_match(typed, term)
+        if found and (best is None or (found[0], -found[1]) < (best[0], -best[1])):
+            best = (found[0], found[1], term, found[2], found[3])
+    return best
+
+
+def _parts(text: str, hits: Iterable[tuple[int, str, int]]) -> list[list[Any]]:
+    """``text`` cut into [piece, is_matched] pairs. ``hits`` are (word index, matched letters, start in word).
+
+    Matching works on the normalized text, so each normalized letter is traced back to its original one
+    (diacritics and niqqud stay with their letter).
+    """
+    plain, origin = [], []
+    for position, char in enumerate(text):
+        for out in (normalize(char).translate(_DIGITS) or ("" if char.strip() else " ")):
+            plain.append(out)
+            origin.append(position)
+    tokens = [m.start() for m in _TOKEN_RE.finditer("".join(plain))]
+    marked: set[int] = set()
+    for index, part, start in hits:
+        if index < len(tokens):
+            first = tokens[index] + start
+            last = min(first + len(part), len(origin)) - 1
+            if first <= last:
+                end = origin[last] + 1
+                while end < len(text) and not normalize(text[end]) and text[end].strip():
+                    end += 1
+                marked.update(range(origin[first], end))
+    pieces: list[list[Any]] = []
+    for position, char in enumerate(text):
+        flag = position in marked
+        if pieces and pieces[-1][1] is flag:
+            pieces[-1][0] += char
+        else:
+            pieces.append([char, flag])
+    return pieces
+
+
+def _highlight(entry: dict[str, Any], typed: tuple[frozenset[str], ...]) -> list[list[Any]]:
+    """``matched_parts`` of an exact match: the typed words found in its matched term."""
+    words = tokenize(entry["matched_term"])
+    hits = []
+    for variants in typed:
+        for index, word in enumerate(words):
+            match = _word_match(variants, word)
+            if match:
+                hits.append((index, match[2], match[3]))
+    return _parts(entry["matched_term"], hits)
+
+
+def _negation_words(query: _Query) -> tuple[set[int], _Phrase | None]:
+    """Positions of negating words in a search text ("without contrast" is not one), and the first phrase."""
+    allowed = [s for p in map(_Phrase.of, _NO_CONTRAST) for s in p.spans(query.variants)]
+    positions: set[int] = set()
+    first = None
+    for phrase in _NEGATION_BEFORE + _NEGATION_ADJACENT + _NEGATION_AFTER:
+        for span in phrase.spans(query.variants, typos=True):
+            if not _inside(span, allowed):
+                positions.update(range(*span))
+                first = first or phrase
+    return positions, first
+
+
+def _by_code(catalog: Catalog, text: str) -> list[dict[str, Any]]:
+    """Services with a code equal to the whole query (case-insensitive). Never a partial code."""
+    wanted = text.strip().translate(_DIGITS).casefold()
+    found = []
+    for service in catalog.services:
+        for code in service.codes:
+            if str(code["code"]).casefold() == wanted:
+                value = str(code["code"])
+                found.append({**service.public(), "score": SCORE_EXACT_FULL, "match_type": "code",
+                              "matched_field": "code", "matched_lang": None, "matched_term": value,
+                              "matched_parts": [[value, True]], "reason": f"code '{value}' matched the text"})
+                break
+    return found
 
 
 def _conflict(service_id: str, query: _Query):
@@ -462,7 +628,7 @@ def _conflict(service_id: str, query: _Query):
     for rule in CONFLICT_RULES.get(service_id, ()):
         allowed = [s for p in rule.unless for s in p.spans(query.variants)]
         for term in rule.terms:
-            if any(not _inside(span, allowed) for span in term.spans(query.variants)):
+            if any(not _inside(span, allowed) for span in term.spans(query.variants, typos=True)):
                 return rule, term
     return None
 
@@ -475,13 +641,13 @@ def _negation_of(mention: tuple[int, int], query: _Query) -> _Phrase | None:
         return first <= query.clause_of[span[0]] and query.clause_of[span[1] - 1] <= last
 
     for phrase in _NEGATION_BEFORE:
-        if any(same_clause(s) and s[1] <= mention[0] for s in phrase.spans(query.variants)):
+        if any(same_clause(s) and s[1] <= mention[0] for s in phrase.spans(query.variants, typos=True)):
             return phrase
     for phrase in _NEGATION_ADJACENT:
-        if any(same_clause(s) and s[1] == mention[0] for s in phrase.spans(query.variants)):
+        if any(same_clause(s) and s[1] == mention[0] for s in phrase.spans(query.variants, typos=True)):
             return phrase
     for phrase in _NEGATION_AFTER:
-        if any(same_clause(s) and s[0] >= mention[1] for s in phrase.spans(query.variants)):
+        if any(same_clause(s) and s[0] >= mention[1] for s in phrase.spans(query.variants, typos=True)):
             return phrase
     return None
 
@@ -491,7 +657,7 @@ def _describe(term: _Term, partial: bool) -> dict[str, Any]:
         "matched_field": term.field,
         "matched_lang": term.lang,
         "matched_term": term.phrase.text,
-        "reason": (f"{'Start of ' if partial else ''}{term.field} '{term.phrase.text}' "
+        "reason": (f"{'Part of ' if partial else ''}{term.field} '{term.phrase.text}' "
                    f"({term.lang}) matched the text"),
     }
 
@@ -502,15 +668,20 @@ def _match(service: CatalogService, score: float, term: _Term) -> dict[str, Any]
     return result
 
 
-def _candidate(service: CatalogService, term: _Term) -> dict[str, Any]:
+def _candidate(service: CatalogService, tier: int, similarity: float, term: _Term,
+               hits: list, words: tuple[str, ...]) -> dict[str, Any]:
     # No codes: a candidate is only a suggestion until the doctor selects it (select_service).
+    match_type, score = (("prefix", SCORE_PARTIAL), ("substring", SCORE_SUBSTRING),
+                         ("fuzzy", round(SCORE_FUZZY * similarity, 3)))[tier]
     return {
         "service_id": service.service_id,
         "name": dict(service.name),
         "category": service.category,
-        "score": SCORE_PARTIAL,
-        "match_type": "partial",
+        "score": score,
+        "match_type": match_type,
         **_describe(term, partial=True),
+        "reason": f"{match_type} match with {term.field} '{term.phrase.text}' ({term.lang})",
+        "matched_parts": _parts(term.phrase.text, [(i, m[2], m[3]) for i, m in hits]),
         "requires_doctor_selection": True,
     }
 
@@ -539,6 +710,9 @@ def _search(query: _Query, catalog: Catalog, *, allow_partial: bool) -> _Outcome
     partial: list[tuple[tuple, dict[str, Any]]] = []
     blocked: list[tuple[dict[str, Any], tuple[int, int] | None]] = []
 
+    negated, negation = _negation_words(query) if allow_partial else (set(), None)
+    typed = tuple(v for i, v in enumerate(query.variants) if i not in negated)
+
     for service in catalog.services:
         exact = _best_exact(service, query) if query.words else None
         if exact is not None:
@@ -547,11 +721,18 @@ def _search(query: _Query, catalog: Catalog, *, allow_partial: bool) -> _Outcome
             if conflict is None:
                 found.append(((-score, -length, service.service_id), _match(service, score, term), span))
                 continue
-        elif allow_partial and (term := _best_partial(service, query.words)) is not None:
+        elif allow_partial and (best := _best_partial(service, typed)) is not None:
+            tier, similarity, term, hits, words = best
             span = None
-            conflict = _conflict(service.service_id, query)
+            # Check the typed text and also what it was completed to ("contrst" -> "contrast").
+            completed = " ".join(words[i] for i, _ in hits)
+            conflict = _conflict(service.service_id, query) or _conflict(service.service_id, _prepare(completed))
+            if conflict is None and negation is not None:
+                blocked.append((_excluded(service, "negated_statement", _NEGATED_SEARCH, negation.text), span))
+                continue
             if conflict is None:
-                partial.append(((service.service_id,), _candidate(service, term)))
+                partial.append(((tier, -similarity, service.service_id),
+                                _candidate(service, tier, similarity, term, hits, words)))
                 continue
         else:
             continue
@@ -567,6 +748,9 @@ def _search(query: _Query, catalog: Catalog, *, allow_partial: bool) -> _Outcome
     return _Outcome([(entry, span) for _, entry, span in found], [entry for _, entry in partial], excluded)
 
 
+_NEGATED_SEARCH = "The search text negates this service; the doctor must confirm."
+
+
 def _status(matches: list, candidates: list, excluded: list) -> str:
     if excluded:
         return "needs_review"
@@ -576,18 +760,35 @@ def _status(matches: list, candidates: list, excluded: list) -> str:
 
 
 def search_services(query: str, catalog: Catalog | None = None) -> dict[str, Any]:
-    """Manual search: names and keywords, any of the three languages.
+    """Manual search: names, keywords and exact codes, any of the three languages.
 
-    Exact matches go to ``matches``; partial typing (e.g. "mammo") only to
-    ``candidates``, without codes, for the doctor to choose from.
+    Exact matches go to ``matches``. Part of a word or a typo goes only to
+    ``candidates``, without codes, for the doctor to choose from. Nothing is
+    ever selected here.
     """
-    outcome = _search(_prepare(query), catalog or default_catalog(), allow_partial=True)
-    matches = [entry for entry, _ in outcome.matches]
+    catalog = catalog or default_catalog()
+    prepared = _prepare(query)
+    outcome = _search(prepared, catalog, allow_partial=True)
+    excluded = list(outcome.excluded)
+    matches = _by_code(catalog, query)
+    candidates = outcome.candidates
+    if matches:
+        candidates = []
+    for entry, span in outcome.matches:
+        negation = _negation_of(span, prepared)
+        if negation is None:
+            entry["matched_parts"] = _highlight(entry, prepared.variants)
+            matches.append(entry)
+        else:
+            excluded.append(_excluded(_service(catalog, entry["service_id"]), "negated_statement",
+                                      _NEGATED_SEARCH, negation.text))
+    matches = matches[:MAX_RESULTS]
+    candidates = candidates[:MAX_RESULTS - len(matches)]
     return {
-        "status": _status(matches, outcome.candidates, outcome.excluded),
+        "status": _status(matches, candidates, excluded),
         "matches": matches,
-        "candidates": outcome.candidates,
-        "excluded": outcome.excluded,
+        "candidates": candidates,
+        "excluded": excluded,
     }
 
 

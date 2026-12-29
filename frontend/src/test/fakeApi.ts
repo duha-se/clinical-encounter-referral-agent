@@ -22,6 +22,7 @@ export const MAMMO: CatalogService = {
   name: { ar: 'تصوير الثدي الشعاعي', he: 'ממוגרפיה דו צדדית', en: 'Mammography, bilateral' },
   category: 'imaging',
   requires_doctor_selection: true,
+  matched_parts: [['Mamm', true], ['ography', false]],
 }
 
 const none: SearchResult = { status: 'not_found', matches: [], candidates: [], excluded: [] }

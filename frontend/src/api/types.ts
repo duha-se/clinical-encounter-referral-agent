@@ -79,6 +79,8 @@ export interface CatalogService {
   match_type?: string
   requires_doctor_selection?: boolean
   reason?: string
+  /** The name or keyword the search matched, cut into [text, isMatched] pieces for highlighting. */
+  matched_parts?: [string, boolean][]
 }
 
 export interface SearchResult {

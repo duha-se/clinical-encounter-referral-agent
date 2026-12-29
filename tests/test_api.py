@@ -92,6 +92,11 @@ def test_full_visit_through_referral_and_audit(client):
 def test_manual_search_and_complete_without_referral(client):
     found = client.get("/api/services/search", params={"q": "MRI knee"}).json()
     assert [m["service_id"] for m in found["matches"]] == ["svc_mri_knee"]
+    typed = client.get("/api/services/search", params={"q": "ركب"}).json()
+    assert typed["status"] == "candidates" and typed["matches"] == []
+    assert all("codes" not in c and c["matched_parts"] for c in typed["candidates"])
+    by_code = client.get("/api/services/search", params={"q": "73721"}).json()
+    assert [(m["service_id"], m["match_type"]) for m in by_code["matches"]] == [("svc_mri_knee", "code")]
     assert client.get("/api/services/search", params={"q": ""}).status_code == 422
     assert client.get("/api/services/search", params={"q": "m"}).status_code == 422
     assert client.get("/api/services/search", params={"q": "x" * 81}).status_code == 422

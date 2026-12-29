@@ -656,11 +656,11 @@ class ManualSearchTests(SearchTestCase):
             with self.subTest(query):
                 self.assertFinds(query, service_id)
 
-    def test_partial_typing_completes_truncated_words_only(self):
-        for query in ("mammo", "ממוג", "colono"):
+    def test_partial_typing_gives_candidates_only(self):
+        for query in ("mammo", "ממוג", "colono", "MRI"):
             with self.subTest(query):
-                self.assertEqual(self.search(query)["status"], "candidates")
-        self.assertNotFound("MRI")   # a complete generic word is never completed to brain MRI
+                result = self.search(query)
+                self.assertEqual((result["status"], result["matches"]), ("candidates", []))
         self.assertNotFound("ec")    # too short
 
     def test_not_found(self):
@@ -785,7 +785,8 @@ class SearchResultIntegrityTests(SearchTestCase):
     def test_result_shape(self):
         match = self.search("ECG")["matches"][0]
         self.assertEqual(set(match), {"service_id", "name", "category", "codes", "score", "match_type",
-                                      "matched_field", "matched_lang", "matched_term", "reason"})
+                                      "matched_field", "matched_lang", "matched_term", "reason",
+                                      "matched_parts"})
         self.assertEqual(set(match["name"]), {"ar", "he", "en"})
         self.assertEqual(match["codes"], [{
             "authority": "MOH", "code": "93000", "verification_status": "unverified",
@@ -1018,7 +1019,7 @@ class PartialCandidateTests(SearchTestCase):
         self.assertNotIn("codes", candidate)
         self.assertNotIn("code", candidate)
         self.assertIs(candidate["requires_doctor_selection"], True)
-        self.assertEqual((candidate["match_type"], candidate["score"]), ("partial", search_tool.SCORE_PARTIAL))
+        self.assertEqual((candidate["match_type"], candidate["score"]), ("prefix", search_tool.SCORE_PARTIAL))
 
     def test_exact_matches_are_never_reported_as_candidates(self):
         result = self.search("mammography")
@@ -1041,6 +1042,138 @@ class PartialCandidateTests(SearchTestCase):
     def test_conflicting_partial_query_is_excluded_not_a_candidate(self):
         result = self.search("mammo biopsy")
         self.assertEqual(result["candidates"], [])
+
+
+class SuggestionTests(SearchTestCase):
+    """Suggestions while typing: part of a word or a typo gives candidates, never a code."""
+
+    KNEE = ["svc_mri_knee", "svc_xray_knee"]
+
+    def suggested(self, query: str) -> list[str]:
+        result = self.search(query)
+        self.assertEqual((result["status"], result["matches"]), ("candidates", []), f"{query!r} -> {result}")
+        for candidate in result["candidates"]:
+            self.assertNotIn("codes", candidate)
+            self.assertIs(candidate["requires_doctor_selection"], True)
+        return [c["service_id"] for c in result["candidates"]]
+
+    def test_partial_word(self):
+        for query in ("ركب", "ركبة", "الركبه", "برك", "knee", "kne", "nee"):
+            with self.subTest(query):
+                self.assertEqual(self.suggested(query), self.KNEE)
+        self.assertEqual(self.suggested("mri"), ["svc_mri_brain", "svc_mri_knee"])
+
+    def test_hebrew(self):
+        for query in ("ברך", "בְּרֶךְ", "הברך"):
+            with self.subTest(query):
+                self.assertEqual(self.suggested(query), self.KNEE)
+        self.assertEqual(self.suggested("קולונוס"), ["svc_colonoscopy_diag"])
+
+    def test_typo(self):
+        for query, service_id in (("colonscopy", "svc_colonoscopy_diag"), ("mamography", "svc_mammography_bilat"),
+                                  ("ultrasond", "svc_us_abdomen"), ("קולונוסקופה", "svc_colonoscopy_diag")):
+            with self.subTest(query):
+                self.assertEqual(self.suggested(query)[0], service_id)
+                self.assertEqual(self.search(query)["candidates"][0]["match_type"], "fuzzy")
+
+    def test_a_typo_does_not_move_to_another_body_part(self):
+        for query in ("hand MRI", "MRI shoulder", "MRI כתף", "MRI كتف", "CTA"):
+            with self.subTest(query):
+                self.assertNotFound(query)
+        self.assertNotIn("svc_duplex_neck_arteries", self.suggested("الركبه"))   # الرقبة is the neck
+
+    def test_code(self):
+        result = self.search("73721")
+        self.assertEqual(result["status"], "found")
+        self.assertEqual([(m["service_id"], m["match_type"]) for m in result["matches"]], [("svc_mri_knee", "code")])
+        self.assertEqual(result["matches"][0]["codes"][0]["code"], "73721")
+        self.assertEqual(self.search("l5378")["matches"][0]["service_id"], "svc_colonoscopy_diag")
+        self.assertNotFound("7372")    # a code is never completed or typo-matched
+        self.assertNotFound("73722")
+
+    def test_nothing_found(self):
+        for query in ("zzzz", "blood test", "فحص دم", "בדיקת דם", "chest X-ray"):
+            with self.subTest(query):
+                self.assertNotFound(query)
+
+    def test_ranking_and_limit(self):
+        result = self.search("EEG")
+        self.assertEqual([m["service_id"] for m in result["matches"]], ["svc_eeg"])
+        self.assertEqual([(c["service_id"], c["match_type"]) for c in result["candidates"]],
+                         [("svc_eeg_sleep", "prefix")])
+        self.assertGreater(search_tool.SCORE_EXACT_PART, search_tool.SCORE_PARTIAL)
+        self.assertGreater(search_tool.SCORE_PARTIAL, search_tool.SCORE_SUBSTRING)
+        self.assertGreater(search_tool.SCORE_SUBSTRING, search_tool.SCORE_FUZZY)
+        with mock.patch.object(search_tool, "MAX_RESULTS", 2):
+            limited = self.search("تخطيط")
+            self.assertEqual(len(limited["matches"]) + len(limited["candidates"]), 2)
+        self.assertEqual(search_tool.MAX_RESULTS, 8)
+
+    def test_negation_and_conflicts_still_need_review(self):
+        for query in ("no knee", "לא ברך", "knee not needed"):
+            with self.subTest(query):
+                result = self.search(query)
+                self.assertEqual((result["status"], result["matches"], result["candidates"]), ("needs_review", [], []))
+                self.assertEqual({e["reason_code"] for e in result["excluded"]}, {"negated_statement"})
+        self.assertNeedsReview("no CT", "svc_ct", "negated_statement")
+        self.assertNeedsReview("mri contr", "svc_mri_knee", "contrast_requested")
+        self.assertNotFound("mri with contr")   # "with" is never completed into "without contrast"
+
+    def test_matched_part_is_marked_in_the_original_text(self):
+        parts = self.search("ركب")["candidates"][0]["matched_parts"]
+        self.assertEqual("".join(text for text, _ in parts), self.search("ركب")["candidates"][0]["matched_term"])
+        self.assertEqual([text for text, hit in parts if hit], ["ركب"])
+        self.assertEqual(search_tool._parts("בְּרֶךְ", [(0, "בר", 0)]), [["בְּרֶ", True], ["ךְ", False]])
+
+    def test_plan_ignores_suggestion_only_words(self):
+        for text in ("برك", "knee", "colonscopy", "73721"):
+            with self.subTest(text):
+                self.assertEqual(match_plan(approved_note([("doctor_statement", text)]), self.catalog)["matches"], [])
+
+
+class MisspelledSafetyWordTests(SearchTestCase):
+    """A misspelled conflict or negation word still goes to the doctor, without a code."""
+
+    def assertBlocked(self, text: str, service_id: str, reason_code: str) -> None:
+        for result in (self.search(text), match_plan(approved_note([("doctor_statement", text)]), self.catalog)):
+            self.assertEqual(result["status"], "needs_review", f"{text!r} -> {result}")
+            self.assertNotIn(service_id, [m["service_id"] for m in result["matches"]], text)
+            self.assertIn((service_id, reason_code),
+                          [(e["service_id"], e["reason_code"]) for e in result["excluded"]], text)
+            for entry in result["excluded"]:
+                self.assertNotIn("codes", entry)
+
+    def test_contrast(self):
+        for text in ("knee mri contrst", "knee MRI with contrsat", "MRI knee wiht contast",
+                     "MRI ברך עם חומר ניגוד", "MRI ברך עם חומר ניגד", "רק MRI ברך עם ניגודד",
+                     "رنين ركبة مع صبغة", "رنين ركبة مع صبعة", "رنين ركبة مع صغبة"):
+            with self.subTest(text):
+                self.assertBlocked(text, "svc_mri_knee", "contrast_requested")
+
+    def test_a_misspelled_without_does_not_exempt(self):
+        for text in ("knee MRI wihtout contrast", "knee MRI without contrst", "MRI ברך ללא חומר ניגד"):
+            with self.subTest(text):
+                self.assertBlocked(text, "svc_mri_knee", "contrast_requested")
+
+    def test_negation(self):
+        for text in ("nto CT", "nott CT", "CT not neded", "CT canceld", "לאא CT", "CT בוטלל",
+                     "ما CT", "CT غير مطلب"):
+            with self.subTest(text):
+                self.assertBlocked(text, "svc_ct", "negated_statement")
+
+    def test_ordinary_words_are_not_read_as_typos(self):
+        for text in ("follow up on CT", "cancer follow up, CT", "cancer CT", "CT to be done", "done: CT", "נא לבצע CT"):
+            with self.subTest(text):
+                result = self.search(text)
+                self.assertEqual(result["excluded"], [], result)
+                self.assertEqual(match_plan(approved_note([("doctor_statement", text)]), self.catalog)["excluded"], [])
+
+    def test_no_catalog_term_triggers_its_own_rules(self):
+        for service in self.catalog.services:
+            for term in service.terms:
+                text = term.phrase.text
+                with self.subTest(service=service.service_id, term=text):
+                    self.assertIn(service.service_id, [m["service_id"] for m in self.search(text)["matches"]])
 
 
 class PlanNegationContextTests(SearchTestCase):

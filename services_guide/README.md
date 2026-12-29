@@ -231,12 +231,19 @@ manual_search("تخطيط قلب")      # or "אק\"ג", "ECG", "mammo", ...
 | Result field | Content |
 |---|---|
 | `matches` | exact name/keyword matches, **with codes** |
-| `candidates` | a word still being typed (e.g. `mammo`), **without codes**, `requires_doctor_selection: true` |
+| `candidates` | part of a word or a typo (e.g. `mammo`, `ركب`, `colonscopy`), ranked prefix > substring > fuzzy, at most 8 results with `matches`, **without codes**, `requires_doctor_selection: true` |
 | `excluded` | conflicting details, without codes |
 
 * `status`: `needs_review` > `found` > `candidates` > `not_found`.
-* A generic word is never completed to a specific service: `MRI`, or
-  `MRI knee` (not in the catalog), gives `not_found`.
+* A generic word such as `MRI` lists every service that has it, as candidates;
+  none is chosen for the doctor.
+* A typed code (e.g. `73721`) matches that exact code only (`match_type: "code"`).
+* `برك` (Hebrew `ברך` in Arabic letters) is a manual-search alias for the two
+  knee services (`SEARCH_ALIASES`). Plan matching does not read it. Needs review.
+* A negated search (`no knee`) or a conflicting detail goes to `excluded`.
+* Conflict and negation words are recognised with one typo (`contrst`,
+  `صبعة`), here and in the plan. `without contrast` must be typed correctly to
+  count; two typos in one word are not caught.
 
 ```json
 {"status": "found",
@@ -295,7 +302,7 @@ The result is always **pending**:
 | `found` | suggestion item, manual search | confirmed exact match(es) | yes (suggested only) |
 | `needs_review` | suggestion item, manual search | conflicting detail or negation | **no**; cannot be selected |
 | `not_found` | suggestion item, manual search | no catalog service | **no** |
-| `candidates` | manual search | partial typing only | **no** until selected |
+| `candidates` | manual search | partial word or typo only | **no** until selected |
 | `no_explicit_services` | suggestions | no plan section, or a plan without doctor statements | — |
 
 The overall suggestion status is `needs_review` > `found` > `not_found`.

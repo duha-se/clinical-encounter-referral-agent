@@ -31,6 +31,26 @@ export function CategoryText({ category }: { category: string }) {
   return <>{key ? t(key) : category}</>
 }
 
+/** Category, MOH code with its verification badge, and the partial-match warning. */
+export function ServiceSummary({ service }: { service: CatalogService }) {
+  const { t } = useI18n()
+  const moh = codeFor(codesOf(service), 'moh')
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-sm">
+      <Badge><span>{t('rfCategory')}: <CategoryText category={service.category} /></span></Badge>
+      {moh ? (
+        <>
+          <span>{t('rfMohCode')}: <bdi dir="ltr" className="font-semibold">{moh.code}</bdi></span>
+          <CodeStatus status={moh.verification_status} />
+        </>
+      ) : (
+        <span className="text-muted">{t('rfMohCode')}: {t('rfNoCode')}</span>
+      )}
+      {service.requires_doctor_selection && <Badge tone="warning">{t('rfPartial')}</Badge>}
+    </span>
+  )
+}
+
 /** One catalog service: names, category, MOH code with its verification badge, and the Choose button. */
 export function ServiceCard({
   service,
@@ -42,22 +62,10 @@ export function ServiceCard({
   onChoose: (service: CatalogService) => void
 }) {
   const { t, lang } = useI18n()
-  const moh = codeFor(codesOf(service), 'moh')
   return (
     <li className="space-y-2 rounded-xl border border-oat p-3">
       <ServiceNamesView names={service.name} />
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Badge><span>{t('rfCategory')}: <CategoryText category={service.category} /></span></Badge>
-        {moh ? (
-          <>
-            <span>{t('rfMohCode')}: <bdi dir="ltr" className="font-semibold">{moh.code}</bdi></span>
-            <CodeStatus status={moh.verification_status} />
-          </>
-        ) : (
-          <span className="text-muted">{t('rfMohCode')}: {t('rfNoCode')}</span>
-        )}
-        {service.requires_doctor_selection && <Badge tone="warning">{t('rfPartial')}</Badge>}
-      </div>
+      <ServiceSummary service={service} />
       <Button
         variant={chosen ? 'primary' : 'secondary'}
         aria-pressed={chosen}

@@ -97,7 +97,7 @@ def _render_suggestions(st: Any, tr: Any, note: Mapping[str, Any], suggestions: 
             st.warning(tr.t("referral.needs_review_item", service=_name(review["name"], lang)))
 
 
-def _render_search(st: Any, tr: Any, key: str, options: dict[str, str]) -> None:
+def _render_search(st: Any, tr: Any, key: str, options: dict[str, str], partial: set[str]) -> None:
     """Manual multilingual search. Matches and partial candidates become choosable options."""
     st.subheader(tr.t("referral.search_title"))
     query = st.text_input(tr.t("referral.search_label"), key=f"referral_query_{key}", max_chars=200)
@@ -111,6 +111,8 @@ def _render_search(st: Any, tr: Any, key: str, options: dict[str, str]) -> None:
     for match in found["matches"]:
         options.setdefault(match["service_id"], _option_label(tr, match, match["codes"], False))
     for candidate in found["candidates"]:
+        if candidate["service_id"] not in options:
+            partial.add(candidate["service_id"])
         options.setdefault(candidate["service_id"], _option_label(tr, candidate, None, True))
     lang = _lang(tr)
     for review in found["excluded"]:
@@ -173,18 +175,19 @@ def render(ctx: ScreenContext) -> None:
     # NOTE_APPROVED: the doctor chooses; nothing happens without an explicit click.
     key = enc.encounter_id
     options: dict[str, str] = {}
+    partial: set[str] = set()  # search candidates (part of a word or a typo): never preselected
     try:
         suggestions = suggest_referrals(copy.deepcopy(enc.note))
     except ValueError:  # an invalid note: say so, never show the message
         st.error(tr.t("referral.suggestions_unavailable"))
     else:
         _render_suggestions(st, tr, enc.note, suggestions, options)
-    _render_search(st, tr, key, options)
+    _render_search(st, tr, key, options, partial)
 
     service_id = None
     if options:
         service_id = st.radio(tr.t("referral.choose_service"), list(options), format_func=options.__getitem__,
-                              index=0 if len(options) == 1 else None, key=f"referral_service_{key}")
+                              index=0 if len(options) == 1 and not partial & set(options) else None, key=f"referral_service_{key}")
     answer = st.radio(tr.t("referral.form17_question"), ["yes", "no"], index=None, horizontal=True,
                       format_func=lambda value: tr.t(f"referral.form17_{value}"), key=f"referral_form17_{key}")
     needs_form17 = {"yes": True, "no": False}.get(answer)  # no answer stays None: the step refuses

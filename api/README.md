@@ -30,7 +30,7 @@ Encounters live in memory (a restart forgets them); the audit log is the durable
 | `POST /api/visits/{id}/note/statements/{sid}/review` | `review_suggestion` |
 | `POST /api/visits/{id}/note/decision` | `decide_note` |
 | `GET /api/visits/{id}/referral/suggestions` | `suggest_referrals` (read-only, approved note only) |
-| `GET /api/services/search?q=` (2 to 80 characters) | `manual_search`, plus an exact catalog code lookup (read-only) |
+| `GET /api/services/search?q=` (2 to 80 characters) | `manual_search`: names, keywords, typos and exact codes (read-only) |
 | `GET /api/services/{service_id}` | `select_service`: the catalog entry with its codes (read-only) |
 | `POST /api/visits/{id}/referral` `{service_id, needs_form17, decided_by}` | `refer` |
 | `POST /api/visits/{id}/complete` | `complete_without_referral` |
