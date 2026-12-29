@@ -1,3 +1,13 @@
 jsonschema>=4.18,<5
 streamlit>=1.40
 pytest>=8
+# Transcription module (Person 1). Lower bounds are the versions tested with Python 3.12.
+# FFmpeg must also be installed on the system (see transcription/README.md).
+openai-whisper==20250625   # pinned: the MPS word-timestamp workaround patches whisper.timing
+torch>=2.15                # Apple Silicon MPS, with automatic CPU fallback
+numpy>=2.2
+rapidfuzz>=3.14            # medical guardrails and review
+jiwer>=4.0                 # evaluation / benchmark scripts only
+gradio>=6.33,<7            # standalone transcription review app (ui/transcription_app.py)
+fastapi>=0.115
+uvicorn>=0.30

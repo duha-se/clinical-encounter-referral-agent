@@ -82,14 +82,55 @@ def sanitize_page(requested: Any, state: State | None, demo: bool = False) -> st
 # --------------------------------------------------------------------------
 # RTL styling
 # --------------------------------------------------------------------------
+# Text direction goes on the CONTENT of the sidebar and of the page, never on Streamlit's layout containers
+# (.stApp, stAppViewContainer, stSidebar). Streamlit sizes and collapses the sidebar itself (width 300px; collapsed:
+# min/max-width 0 plus translateX(-width)). The old `direction: rtl` on those containers drew the sidebar on the right
+# but still collapsed it 300px to the left, over the page, where its 40px-minimum content stayed visible as a narrow
+# column of squeezed text after every rerun (page change, language change, automatic collapse).
+_DIRECTED = ('[data-testid="stSidebarContent"], [data-testid="stMain"], [role="dialog"], '
+             '[data-baseweb="popover"], [data-testid="stToast"]')
+
+# The sidebar is on the RIGHT in every language. Placement uses the flex order of the layout container only
+# (row-reverse), so Streamlit's own width and collapse logic keep working; the collapse is redirected to the right
+# edge, the contents of a collapsed sidebar are hidden (not squeezed) and leave the keyboard order, and the width is
+# fixed (the resize handle is built for a left-hand sidebar and would drag the wrong way). At Streamlit's mobile
+# width the open sidebar is a drawer over the page from the right. Language-independent: the same rules for ar/he/en.
+SIDEBAR_WIDTH = "300px"
+DRAWER_WIDTH = "min(300px, 85vw)"
+SIDEBAR_CSS = (
+    '[data-testid="stAppViewContainer"] { flex-direction: row-reverse; }\n'
+    '[data-testid="stSidebar"] { overflow: hidden; }\n'
+    f'[data-testid="stSidebar"][data-collapsed="false"] {{ width: {SIDEBAR_WIDTH} !important; '
+    f'min-width: {SIDEBAR_WIDTH} !important; max-width: {SIDEBAR_WIDTH} !important; '
+    'border-inline-start: 1px solid rgba(49, 51, 63, 0.1); }\n'
+    '[data-testid="stSidebar"][data-collapsed="true"] { transform: none !important; visibility: hidden; }\n'
+    # Streamlit widget labels set `visibility: visible` themselves; hide them too (also removes them from focus).
+    '[data-testid="stSidebar"][data-collapsed="true"] * { visibility: hidden !important; }\n'
+    '[data-testid="stSidebar"] > :not([data-testid="stSidebarContent"]) { display: none; }\n'
+    '[data-testid="stSidebarHeader"] { flex-direction: row-reverse; }\n'
+    '[data-testid="stToolbar"] > div { flex-direction: row-reverse; }\n'
+    ':is([data-testid="stSidebarCollapseButton"], [data-testid="stExpandSidebarButton"]) [data-testid="stIconMaterial"] '
+    '{ display: inline-block; transform: scaleX(-1); }\n'
+    '[data-testid="stToastContainer"] { right: auto !important; left: 0; }\n'
+    '@media (max-width: 768px) {\n'
+    '  [data-testid="stSidebar"][data-collapsed="false"] { position: fixed !important; top: 0; right: 0; bottom: 0; '
+    f'height: 100dvh !important; width: {DRAWER_WIDTH} !important; min-width: {DRAWER_WIDTH} !important; '
+    f'max-width: {DRAWER_WIDTH} !important; box-shadow: -8px 0 24px rgba(0, 0, 0, 0.18); }}\n'
+    '}\n'
+)
+
+
 def page_css(direction: str) -> str:
     """CSS for the whole app. Only the whitelisted direction is interpolated."""
     if direction not in ("rtl", "ltr"):
         raise ValueError("direction must be 'rtl' or 'ltr'")
     return (
-        f'.stApp, [data-testid="stSidebar"], [data-testid="stMain"] '
-        f'{{ direction: {direction}; text-align: start; '
-        f'font-family: Arial, "Noto Sans Arabic", "Noto Sans Hebrew", sans-serif; }}\n'
+        '.stApp { font-family: Arial, "Noto Sans Arabic", "Noto Sans Hebrew", sans-serif; }\n'
+        + SIDEBAR_CSS +
+        f'{_DIRECTED} {{ direction: {direction}; text-align: start; }}\n'
+        # Streamlit aligns headings and captions left by default; follow the language instead (every page).
+        '[data-testid="stHeading"], [data-testid="stHeading"] :is(h1, h2, h3, h4, h5, h6), '
+        '[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { text-align: start; }\n'
         # Per-paragraph detection keeps mixed Arabic/Hebrew/English lines readable.
         '[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li '
         '{ unicode-bidi: plaintext; text-align: start; }\n'

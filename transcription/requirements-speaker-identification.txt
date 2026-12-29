@@ -1,0 +1,12 @@
+# OPTIONAL: automatic speaker identification (transcription/diarization.py). NOT part of the shared requirements.txt.
+# Verified on 2026-12-18 in an isolated environment that reuses the shared torch 2.15.0 read-only (no torch change):
+#   python3.12 -m venv .venv-diarization
+#   echo "<shared .venv>/lib/python3.12/site-packages" > .venv-diarization/lib/python3.12/site-packages/zz_shared_venv_readonly.pth
+#   .venv-diarization/bin/python -m pip install -r transcription/requirements-speaker-identification.txt
+# Model (Apache-2.0, not gated), downloaded once into .venv-diarization/models/spkrec-ecapa-voxceleb and then used
+# offline; its files are checked against transcription/speaker_model.sha256 at every load.
+# Without these packages the app still works: speakers are assigned by the clinician in the review.
+speechbrain==1.1.2
+torchaudio==2.11.1
+scipy==1.18.1
+soundfile==0.14.0

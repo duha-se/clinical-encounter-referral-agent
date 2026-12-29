@@ -1,0 +1,27 @@
+{
+  "visit_001": {
+    "titles": {"ar": "سعال وألم في الصدر", "he": "שיעול וכאב בחזה", "en": "Cough and chest pain"},
+    "sha256": "bfc3cb75eea81c8519137bdde660eef31add1f79721727f5e86a79053d3c005a", "language": "ar", "origin": "synthetic_voice"
+  },
+  "visit_002": {
+    "titles": {"ar": "ألم في البطن وغثيان", "he": "כאבי בטן ובחילה", "en": "Abdominal pain and nausea"},
+    "sha256": "158abc75a8b8ad25fc0450d8e23e8a5a9e07ad9d0acab4452f4badaf1fce5485", "language": "ar", "origin": "synthetic_voice"
+  },
+  "visit_003": {"titles": {"ar": "ألم أسفل الظهر", "he": "כאב גב תחתון", "en": "Lower back pain"}},
+  "arabic_synthetic/ar_long_01": {"titles": {"ar": "متابعة سكري وضغط", "he": "מעקב סוכרת ולחץ דם", "en": "Diabetes and blood pressure follow-up"}},
+  "arabic_synthetic/ar_long_02": {"titles": {"ar": "ربو عند طفل", "he": "אסתמה אצל ילד", "en": "Child with asthma"}},
+  "arabic_synthetic/e2e_knee_01": {"titles": {"ar": "ألم في الركبة", "he": "כאב ברך", "en": "Knee pain"}},
+  "hebrew_synthetic/scenario_01": {"titles": {"ar": "متابعة ضغط الدم", "he": "מעקב לחץ דם", "en": "Blood pressure follow-up"}},
+  "hebrew_synthetic/scenario_02": {"titles": {"ar": "طفل مع حرارة والتهاب أذن", "he": "ילד עם חום ודלקת אוזן", "en": "Child with fever and ear infection"}},
+  "hebrew_synthetic/scenario_03": {"titles": {"ar": "متابعة سكري", "he": "מעקב סוכרת", "en": "Diabetes follow-up"}},
+  "hebrew_synthetic/scenario_04": {"titles": {"ar": "حساسية من أوجمنتين", "he": "תגובה אלרגית לאוגמנטין", "en": "Allergic reaction to Augmentin"}},
+  "hebrew_synthetic/scenario_05": {"titles": {"ar": "رجفان أذيني جديد", "he": "פרפור פרוזדורים חדש", "en": "New atrial fibrillation"}},
+  "visit_004": {"titles": {"ar": "صفير في التنفس", "he": "צפצופים בנשימה", "en": "Wheezing"}},
+  "visit_005": {"titles": {"ar": "ضيق في التنفس", "he": "קוצר נשימה", "en": "Shortness of breath"}},
+  "visit_006": {"titles": {"ar": "إسهال", "he": "שלשול", "en": "Diarrhoea"}},
+  "visit_007": {"titles": {"ar": "تورّم في الكوع", "he": "נפיחות במרפק", "en": "Swollen elbow"}},
+  "visit_008": {"titles": {"ar": "ربو لا يستجيب للبخاخ", "he": "אסתמה שלא מגיבה למשאף", "en": "Asthma not responding to inhalers"}},
+  "visit_009": {"titles": {"ar": "صعوبة في تحريك الذراع اليسرى", "he": "קושי בהזזת יד שמאל", "en": "Unable to move left arm"}},
+  "visit_010": {"titles": {"ar": "إسهال منذ ثلاثة أيام", "he": "שלשול במשך שלושה ימים", "en": "Diarrhoea for three days"}},
+  "visit_011": {"titles": {"ar": "ألم عند التبول", "he": "כאב במתן שתן", "en": "Pain when urinating"}}
+}
