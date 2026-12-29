@@ -154,6 +154,8 @@ async function google(page, email, name) {
 const page = await openPage()
 await navigate(page, BASE)
 await waitFor(page, has('[data-testid=auth-submit]'), 20000)
+const APPROVAL = (await api(page, 'GET', '/auth/config')).body.clinical_approval_required !== false
+console.log(`server policy: clinical approval ${APPROVAL ? 'required' : 'not required (academic version)'}`)
 await setLanguage(page)
 record(await page.eval(`!${q('[data-testid=sidebar]')}`), `${UI}: signed out, nothing clinical shown`)
 await click(page, '[data-testid=auth-switch]')
@@ -187,13 +189,20 @@ await navigate(page, verifyLink)
 await sleep(1500)
 record(await page.eval(`!${q('[data-testid=verified]')}`) && await page.eval(`!!document.querySelector('[role=alert]')`), 'the same link a second time is refused')
 await signIn(page, emailA, PASS1)
-record(await waitFor(page, has('[data-testid=pending]')), 'signed in, but no clinical access yet (pending page)')
-const blocked = await api(page, 'GET', '/visits')
-record(blocked.status === 403 && blocked.body?.error === 'clinician_not_approved', 'the API refuses patients without clinical access', blocked.status)
-await shot(page, '2_pending')
-const granted = admin(PYTHON, APP_DB, 'approve', emailA)
-await click(page, '[data-testid=pending-check]')
-record(await waitFor(page, has('[data-testid=sidebar]')), 'after the admin grants access: the app opens', granted.trim())
+if (APPROVAL) {
+  record(await waitFor(page, has('[data-testid=pending]')), 'signed in, but no clinical access yet (pending page)')
+  const blocked = await api(page, 'GET', '/visits')
+  record(blocked.status === 403 && blocked.body?.error === 'clinician_not_approved', 'the API refuses clinical data without clinical access', blocked.status)
+  await shot(page, '2_pending')
+  const granted = admin(PYTHON, APP_DB, 'approve', emailA)
+  await click(page, '[data-testid=pending-check]')
+  record(await waitFor(page, has('[data-testid=sidebar]')), 'after the admin grants access: the app opens', granted.trim())
+} else {
+  record(await waitFor(page, has('[data-testid=sidebar]')) && await page.eval(`!${q('[data-testid=pending]')}`),
+    'academic version: the confirmed account opens the app at once (no waiting page, no admin step)')
+  const open = await api(page, 'GET', '/visits')
+  record(open.status === 200, 'the API gives the confirmed account its clinical data', open.status)
+}
 record(await sidebarRight(page), 'sidebar on the right')
 record(await page.eval(`${q('[data-testid=doctor-email]')}.textContent`) === emailA, 'the header shows the signed-in email')
 const me = await api(page, 'GET', '/auth/me')
@@ -241,11 +250,17 @@ const scope = new URL(g1.url).searchParams
 record(g1.atProvider, 'Continue with Google goes to the provider')
 record(scope.get('scope') === 'openid email profile' && scope.get('code_challenge_method') === 'S256' && scope.get('state') && scope.get('nonce'),
   'only openid email profile is requested, with PKCE, state and nonce', scope.get('scope'))
-record(await waitFor(page, has('[data-testid=pending]')), 'new Google account: signed in, but no clinical access')
-await shot(page, '3_google_pending')
-admin(PYTHON, APP_DB, 'approve', emailG)
-await click(page, '[data-testid=pending-check]')
-record(await waitFor(page, has('[data-testid=sidebar]')), 'Google account with granted access opens the app')
+if (APPROVAL) {
+  record(await waitFor(page, has('[data-testid=pending]')), 'new Google account: signed in, but no clinical access')
+  await shot(page, '3_google_pending')
+  admin(PYTHON, APP_DB, 'approve', emailG)
+  await click(page, '[data-testid=pending-check]')
+  record(await waitFor(page, has('[data-testid=sidebar]')), 'Google account with granted access opens the app')
+} else {
+  record(await waitFor(page, has('[data-testid=sidebar]')) && await page.eval(`!${q('[data-testid=pending]')}`)
+    && await page.eval("!!document.querySelector('[role=status]')"), 'academic version: the new Google account opens the app at once, with the "created" notice')
+  await shot(page, '3_google_open')
+}
 await navigate(page, `${ORIGIN}/#/account`)
 record(await waitFor(page, has('[data-testid=google-status]')) &&
   (await api(page, 'GET', '/auth/me')).body.doctor.google_linked, 'account page: Google linked')

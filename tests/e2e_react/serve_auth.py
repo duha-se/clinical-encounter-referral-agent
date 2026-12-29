@@ -26,6 +26,8 @@ def main() -> None:
     ap.add_argument("--outbox", type=Path, required=True)
     ap.add_argument("--app-db", type=Path, required=True)
     ap.add_argument("--audit-db", type=Path, required=True)
+    ap.add_argument("--clinical-approval", choices=("policy", "required", "off"), default="policy",
+                    help="policy: what api/main.py decides for the address (127.0.0.1: not required)")
     a = ap.parse_args()
     os.environ["RAFIQ_APP_DB"] = str(a.app_db)
     os.environ["RAFIQ_AUDIT_DB"] = str(a.audit_db)
@@ -44,7 +46,8 @@ def main() -> None:
     services = api_main.Services(
         store=Store(a.app_db),
         mailer=Mailer(SmtpConfig("127.0.0.1", sink.port, "none", None, None, "Rafiq <no-reply@rafiq.test>")),
-        google=idp.config(public + "/api/auth/google/callback"), public_url=public)
+        google=idp.config(public + "/api/auth/google/callback"), public_url=public,
+        clinical_approval=None if a.clinical_approval == "policy" else a.clinical_approval == "required")
     print(f"Rafiq on {public} | SMTP sink 127.0.0.1:{sink.port} -> {a.outbox} | test OpenID provider {idp.issuer}",
           flush=True)
     uvicorn.run(api_main.create_app(services), host="127.0.0.1", port=a.port, access_log=False, log_level="warning")

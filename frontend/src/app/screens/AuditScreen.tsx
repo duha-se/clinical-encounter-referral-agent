@@ -42,7 +42,7 @@ export function AuditScreen({ visit }: { visit?: string }) {
               <caption className="sr-only">{t('auditTitle')}</caption>
               <thead>
                 <tr className="border-b border-oat">
-                  {(['time', 'event', 'patient', 'actor', 'sources'] as const).map((k) => <th key={k} scope="col" className="p-2 text-start">{t(k)}</th>)}
+                  {(['time', 'event', 'encounter', 'actor', 'sources'] as const).map((k) => <th key={k} scope="col" className="p-2 text-start">{t(k)}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-oat">
@@ -50,7 +50,7 @@ export function AuditScreen({ visit }: { visit?: string }) {
                   <tr key={e.id}>
                     <td className="p-2 text-sm tabular-nums"><time dateTime={e.ts}>{dateTime(locale, e.ts)}</time></td>
                     <td className="p-2 font-semibold">{eventName(e.event)}</td>
-                    <td className="p-2"><button type="button" className="underline" onClick={() => go({ name: 'visit', id: e.visit_id })} dir="auto">{e.patient}</button></td>
+                    <td className="p-2"><button type="button" className="underline" onClick={() => go({ name: 'visit', id: e.visit_id })}><bdi dir="ltr" className="whitespace-nowrap font-mono text-sm">{e.encounter}</bdi></button></td>
                     <td className="p-2"><bdi dir="ltr">{e.actor === 'system' ? t('system') : e.actor}</bdi></td>
                     <td className="p-2"><bdi dir="ltr">{e.source_ids.join(', ') || '—'}</bdi></td>
                   </tr>

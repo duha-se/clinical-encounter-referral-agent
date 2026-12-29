@@ -1,4 +1,4 @@
-// End-to-end test of the React app against the REAL backend (no mocks): sign-up -> patient -> consent -> sample
+// End-to-end test of the React app against the REAL backend (no mocks): sign-up -> New visit (no patient) -> consent -> sample
 // recording -> Whisper -> speaker identification -> transcript review -> approval -> Orchestrator ->
 // documentation agent -> doctor's note decision -> referral step -> audit log. Headless Chrome over the DevTools
 // protocol (Node >= 22). The server must be running (uvicorn api.main:app ... serving frontend/dist).
@@ -20,7 +20,7 @@ const arg = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] :
 const BASE = arg('--url', 'http://127.0.0.1:8010/')
 const SAMPLE = arg('--sample', 'arabic_synthetic/e2e_knee_01')
 const UI = arg('--lang', 'en')
-const LANGUAGE = arg('--language', 'auto')
+const LANGUAGE = arg('--language', arg('--lang', 'en'))  // ar | he | en (the UI offers these three)
 const CORRECT = arg('--correct-from')
 const OUT = arg('--out', join(tmpdir(), 'rafiq_e2e'))
 const NAME = arg('--name', SAMPLE.replace(/\W+/g, '_'))
@@ -117,7 +117,6 @@ async function shot(page, name) {
   writeFileSync(join(OUT, `${NAME}_${name}.png`), Buffer.from(data, 'base64'))
 }
 const api = (page, method, path, body) => page.eval(`fetch('/api${path}', { method: '${method}', headers: { 'Content-Type': 'application/json' }, ${body ? `body: ${JSON.stringify(JSON.stringify(body))},` : ''} credentials: 'same-origin' }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))`)
-const busyIdle = (page) => waitFor(page, "![...document.querySelectorAll('button')].some((b) => b.disabled && b.dataset.testid === 'save-next')", 15000)
 
 // Account: register with email + password, open the emailed confirmation link, clinical access from the admin
 // command, sign in. Returns the clinician id (what the audit log records), or null.
@@ -150,14 +149,39 @@ record(doctor, `${UI}: doctor registered by email, confirmed, granted access and
 const side = await page.eval(`(() => { const s = document.querySelector('[data-testid=sidebar]').getBoundingClientRect(); return { left: s.left, right: s.right, w: innerWidth } })()`)
 record(Math.abs(side.right - side.w) < 2, `${UI}: sidebar on the right`, JSON.stringify(side))
 
-await click(page, '[data-testid=new-patient]')
-await type(page, '[data-testid=patient-name]', `Synthetic patient ${NAME}`)
-await type(page, '[data-testid=patient-file]', `E2E-${Date.now() % 1000000}`)
-await click(page, '[data-testid=patient-create]')
-record(await waitFor(page, q('[data-testid=start-visit]'), 10000), 'patient registered and opened')
-await click(page, '[data-testid=start-visit]')
-record(await waitFor(page, q('[data-testid=source-demo]'), 10000), 'visit created')
+// after sign-in the New visit screen opens by itself: no patient is registered or chosen
+record(await waitFor(page, "/^#\\/visits\\/vis_[0-9a-f]{16}$/.test(location.hash) && document.querySelector('[data-testid=source-demo]')", 15000),
+  'New visit opens right after sign-in (recording step of a new encounter)', await page.eval('location.hash'))
 const visitId = (await page.eval('location.hash')).split('/').pop()
+const nav = await page.eval("[...document.querySelectorAll('nav button')].length")
+const title = await page.eval("document.querySelector('h1')?.textContent || ''")
+record(nav === 4 && /ENC-[0-9A-F]{4}(-[0-9A-F]{4}){3}/.test(title), 'four navigation items; the visit is known by its encounter id', `${nav} items, ${title}`)
+// the sidebar folds to its icons (tooltips), stays on the right, gives the space to the page and survives a reload
+const box = (sel) => page.eval(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, height: r.height } })()`)
+const mainBefore = await box('main')
+await click(page, '[data-testid=sidebar-toggle]')
+await sleep(400)
+const folded = await box('[data-testid=sidebar]'), mainAfter = await box('main')
+const navBtn = await box('nav button')
+await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: navBtn.left + navBtn.width / 2, y: navBtn.top + navBtn.height / 2 })
+await sleep(700)
+const toggleBox = await box('[data-testid=sidebar-toggle]'), logoBox = await box('[data-testid=sidebar] svg')
+const inHeader = toggleBox.top < navBtn.top && toggleBox.width <= 40 && Math.abs(toggleBox.left + toggleBox.width / 2 - (folded.left + folded.width / 2)) < 4 && logoBox.top < navBtn.top
+const tip = await page.eval(`(() => { const s = document.querySelector('nav button span'); const r = s.getBoundingClientRect(); return { opacity: getComputedStyle(s).opacity, right: r.right, text: s.textContent } })()`)
+await shot(page, '0_sidebar_collapsed')
+await page.send('Page.reload', {})
+await waitFor(page, "document.querySelector('[data-testid=sidebar]') && document.querySelector('[data-testid=source-demo]')", 15000)
+const kept = await page.eval("document.querySelector('[data-testid=sidebar]').dataset.collapsed")
+const keptSide = await box('[data-testid=sidebar]')
+record(inHeader && folded.width < 90 && Math.abs(folded.right - side.w) < 2 && mainAfter.width > mainBefore.width && tip.opacity === '1' && tip.right <= folded.left + 1 && kept === 'true' && Math.abs(keptSide.right - side.w) < 2,
+  `${UI}: sidebar collapses to icons with tooltips, stays on the right, widens the page and is kept after a reload`,
+  JSON.stringify({ toggle: [Math.round(toggleBox.top), Math.round(toggleBox.width)], sidebar: Math.round(folded.width), main: [Math.round(mainBefore.width), Math.round(mainAfter.width)], tip, kept }))
+await click(page, '[data-testid=sidebar-toggle]')
+await sleep(300)
+record(await page.eval("document.querySelector('[data-testid=sidebar]').dataset.collapsed === 'false'"), `${UI}: sidebar expands again`)
+const fresh = (await api(page, 'GET', `/visits/${visitId}`)).body.visit
+record(!('patient' in fresh) && fresh.label && !(await page.eval("document.body.innerText")).match(/file number|رقم الملف|מספר תיק/i),
+  'no patient identity asked for or returned')
 
 const playable = (srcPart) => page.eval(`(async () => { const a = [...document.querySelectorAll('audio')].find((x) => x.src.includes(${JSON.stringify(srcPart)})); if (!a) return null; if (!a.duration || a.duration === Infinity) await new Promise((r) => { a.onloadedmetadata = r; a.load(); setTimeout(r, 8000) }); return { d: Number.isFinite(a.duration) ? a.duration : 'unknown (WebM)', ready: a.readyState, error: !!a.error } })()`)
 if (MODE === 'sample') {
@@ -224,10 +248,30 @@ const warnings = segs.flatMap((s) => s.warnings)
 record(true, 'guardrail warnings from the real lexicon', `${warnings.length} (${warnings.filter((w) => w.blocking).length} blocking, ${warnings.filter((w) => w.suggestion).length} with a correction suggestion)`)
 record(!(await page.eval(`${q('[data-testid=approve-transcript]')}?.disabled === false`)), 'approval blocked before review')
 
-// voices: confirm the proposals (the simulated clinician listened)
-const voiceButtons = await page.eval("document.querySelectorAll('[data-testid=voice-apply]').length")
-for (let i = 0; i < voiceButtons; i++) {
-  await page.eval(`document.querySelectorAll('[data-testid=voice-apply]')[${i}].click()`)
+// the conversation editor: one paragraph per run of one speaker, one player for the whole recording
+const ui = await page.eval(`(() => ({ groups: document.querySelectorAll('article[data-group]').length, segments: document.querySelectorAll('[data-segment]').length,
+  listenedBox: !!document.querySelector('[data-testid=verified]'), oldSave: !!document.querySelector('[data-testid=save-next]'),
+  player: !!document.querySelector('[data-testid=player]'), sticky: getComputedStyle(document.querySelector('[data-testid=review-bar]')).position }))()`)
+record(ui.groups > 0 && ui.groups <= ui.segments && !ui.listenedBox && !ui.oldSave && ui.player && ui.sticky === 'sticky',
+  'conversation view: paragraphs by speaker, one sticky player, no per-segment "listened" checkbox', JSON.stringify(ui))
+record(await waitFor(page, "document.querySelector('[data-testid=player]')?.src?.startsWith('blob:')", 15000), 'the whole recording is loaded into the player')
+const probe = segs.find((s) => s.start > 3) ?? segs[0]
+await page.eval(`document.querySelector('[data-segment="${probe.id}"]').click()`)  // a click on a sentence seeks there
+await sleep(400)
+const at = await page.eval("document.querySelector('[data-testid=player]').currentTime")
+record(Math.abs(at - probe.start) < 0.5, 'clicking a sentence moves the player to its time', `${at.toFixed(2)} s for ${probe.start} s`)
+await page.eval("document.activeElement?.blur()")
+await page.eval(`document.querySelector('[data-group] header button[aria-label]').click()`)  // play from the first paragraph
+const lit = await waitFor(page, "document.querySelector('[data-segment][aria-current=time]')", 6000)
+await page.eval("document.querySelector('[data-testid=player]').pause()")
+record(lit, 'the sentence being played is highlighted')
+await page.eval("document.querySelector('[data-testid=player]').currentTime = 0")
+const views = await api(page, 'GET', `/audit?visit_id=${visitId}`)
+record(!views.body.events.some((e) => /play|listen/.test(e.event)), 'playing the recording records nothing that claims it was listened to')
+
+// voices: one click on each proposal (the simulated clinician listened to the samples)
+for (const id of await page.eval("[...document.querySelectorAll('[data-voice]')].map((v) => v.dataset.voice)")) {
+  await page.eval(`document.querySelector('[data-voice="${id}"] [role=radio][aria-checked=true]')?.click()`)
   await sleep(600)
 }
 const script = CORRECT ? JSON.parse(readFileSync(CORRECT, 'utf8')) : null
@@ -245,61 +289,75 @@ const saidIn = (s) => {
   const u = script.find((x) => x.start <= mid && mid <= x.end)
   return words ? null : u?.text ?? null
 }
+const openSegment = async (id) => {  // the sentence opens for editing in place
+  if (await page.eval(`!!document.querySelector('textarea[data-for="${id}"]')`)) return true
+  await page.eval(`document.querySelector('[data-segment="${id}"]')?.click()`)
+  return waitFor(page, `document.querySelector('textarea[data-for="${id}"]')`, 5000)
+}
+const saved = () => waitFor(page, "document.querySelector('[data-testid=save-status]')?.dataset.state === 'saved'", 15000)
 
-// every segment through the editor, as a clinician does
-let corrections = 0
+// the conversation as a clinician reviews it: correct what was misheard (autosaved), decide each mandatory safety item and
+// each speaker still to choose, then approve the whole conversation once
+let corrections = 0, decisions = 0, autosaveChecked = false
 let applyNext = true  // apply the first correction suggestion found (the rest are kept as heard)
+const norm = (x) => x.replace(/[\p{P}\p{S}\s]+/gu, '')
+const mustDecide = (s) => s.warnings.some((w) => w.blocking && w.status === 'open') || (s.speaker && s.text.trim() && !['confirmed', 'corrected'].includes(s.speaker.status))
 const t1 = Date.now()
-for (let pass = 0; pass < 3; pass++) {
+for (const s0 of segs) {
+  const said = saidIn(s0)
+  if (!said || norm(said) === norm(s0.text)) continue
+  await openSegment(s0.id)
+  await type(page, `textarea[data-for="${s0.id}"]`, said)  // autosaved after a pause, never a confirmation
+  await saved()
+  corrections++
+  if (!autosaveChecked) {
+    const after = (await api(page, 'GET', `/visits/${visitId}`)).body.visit.transcript.segments.find((x) => x.id === s0.id)
+    record(after.corrected && !after.reviewed, 'an edit is autosaved and is not a confirmation', JSON.stringify({ corrected: after.corrected, reviewed: after.reviewed }))
+    autosaveChecked = true
+  }
+}
+for (let round = 0; round < 400; round++) {
   const view = (await api(page, 'GET', `/visits/${visitId}`)).body.visit
-  const todo = view.transcript.segments.filter((s) => s.needs_attention)
-  if (!todo.length) break
-  for (const s of todo) {
-    await click(page, `[data-segment="${s.id}"]`)
-    await waitFor(page, `document.querySelector('#segment-editor-title')`, 5000)
-    if (s.speaker && s.speaker.needs_decision) {
-      const role = truthRole(s) ?? s.speaker.proposed_role
-      await page.eval(`[...document.querySelectorAll('#segment-editor [role=radio]')][${['doctor', 'patient', 'unknown'].indexOf(role)}]?.click()`)
-      await click(page, '[data-testid=segment-speaker]')
-      await sleep(400)
-    }
-    const said = saidIn(s)
-    const norm = (x) => x.replace(/[\p{P}\p{S}\s]+/gu, '')
-    if (said && norm(said) !== norm(s.text)) {
-      await type(page, '[data-testid=segment-text]', said)
-      await click(page, '[data-testid=verified]')
-      await click(page, '[data-testid=save-next]')  // saves the edit; new warnings may appear
-      corrections++
-      await sleep(500)
-      await click(page, `[data-segment="${s.id}"]`)
-    }
-    for (let k = 0; k < 6; k++) {  // decide each open warning with its primary action ("keep as heard" / "confirm")
-      const open = await page.eval("Number(document.querySelector('[data-open-warnings]')?.dataset.openWarnings || 0)")
-      if (!open) break
-      const before = await page.eval(`${q('[data-testid=segment-text]')}.value`)
-      const applied = await page.eval(`(() => { const w = document.querySelector('[data-warning]'); const b = [...w.querySelectorAll('button')];
-        const apply = ${applyNext} && w.innerText.includes('→') ? b.find((x) => !x.disabled && !x.className.includes('bg-white')) : null;
-        (apply || b.find((x) => !x.disabled && x.className.includes('bg-white')) || b[0]).click(); return !!apply })()`)
-      if (applied) {
-        await sleep(700)
-        const after = await page.eval(`${q('[data-testid=segment-text]')}.value`)
-        record(after !== before, 'a guardrail correction suggestion is applied through the UI', `${before.length} -> ${after.length} chars`)
-        applyNext = false
-      }
-      await sleep(500)
-    }
-    if (!(await page.eval(`${q('[data-testid=verified]')}?.checked`))) await click(page, '[data-testid=verified]')
-    await click(page, '[data-testid=save-next]')
-    await sleep(400)
+  const s = view.transcript.segments.find(mustDecide)
+  if (!s) break
+  await openSegment(s.id)
+  if (s.speaker && s.text.trim() && !['confirmed', 'corrected'].includes(s.speaker.status)) {
+    const i = ['doctor', 'patient', 'unknown'].indexOf(truthRole(s) ?? (s.speaker.proposed_role || 'unknown'))
+    const own = await page.eval(`!!document.querySelector('#segment-details [data-testid=segment-speaker]')`)
+    await page.eval(own ? `document.querySelectorAll('#segment-details [data-testid=segment-speaker] [role=radio]')[${i}].click()`
+      : `document.querySelector('textarea[data-for="${s.id}"]').closest('article').querySelectorAll('[data-testid=group-speaker] [role=radio]')[${i}].click()`)
+    await sleep(500)
+    decisions++
+    continue
+  }
+  if (!(await waitFor(page, "document.querySelector('#segment-details [data-warning] button:not([disabled])')", 5000))) continue
+  const before = await page.eval(`document.querySelector('textarea[data-for="${s.id}"]')?.value`)
+  const applied = await page.eval(`(() => { const ws = [...document.querySelectorAll('#segment-details [data-warning]')];
+    const w = ws.find((x) => !x.querySelector('[data-testid=dismiss]')) || ws[0]; if (!w) return false;
+    const apply = ${applyNext} ? w.querySelector('[data-testid=apply]') : null;
+    (apply || w.querySelector('[data-testid=keep]') || w.querySelector('[data-testid=confirm-item]') || w.querySelector('button')).click(); return !!apply })()`)
+  await sleep(700)
+  decisions++
+  if (applied) {
+    await openSegment(s.id)
+    const after = await page.eval(`document.querySelector('textarea[data-for="${s.id}"]')?.value`)
+    record(after !== before, 'a guardrail correction suggestion is applied through the UI', `${before?.length} -> ${after?.length} chars`)
+    applyNext = false
   }
 }
 timing.review_ui_seconds = (Date.now() - t1) / 1000
 const v2 = (await api(page, 'GET', `/visits/${visitId}`)).body.visit
-record(v2.blockers?.length === 0, 'every segment reviewed and every speaker verified through the UI', JSON.stringify({ blockers: v2.blockers?.map((b) => b.code), corrections }))
+record(v2.blockers?.length === 0, 'every safety item and speaker decided through the UI; nothing else asked for',
+  JSON.stringify({ blockers: v2.blockers?.map((b) => b.code), decisions, segments: v2.transcript.segments.length, corrections }))
+record(!(await page.eval("!!document.querySelector('[data-testid=confirm-group], [data-testid=attest], [data-testid=verified]')")),
+  'no sentence or paragraph confirmation and no separate checkbox')
+record(v2.transcript.segments.every((x) => !x.reviewed), 'no segment is marked reviewed before the approval')
 await shot(page, '3_reviewed')
-await click(page, '[data-testid=attest]')
-await click(page, '[data-testid=approve-transcript]')
-record(await waitFor(page, q('[data-testid=draft]'), 20000), 'transcript approved and handed to the orchestrator')
+await click(page, '[data-testid=approve-transcript]')  // the one explicit approval of the whole conversation
+record(await waitFor(page, q('[data-testid=draft]'), 20000), 'transcript approved with one click and handed to the orchestrator')
+const approvedEv = (await api(page, 'GET', `/audit?visit_id=${visitId}`)).body.events.filter((e) => e.event === 'transcript_review_approved')
+record(approvedEv.length === 1 && approvedEv[0].details.confirmed_by_approval === v2.transcript.segments.length,
+  'the approval records that it confirmed the whole conversation', JSON.stringify(approvedEv.map((e) => e.details.confirmed_by_approval)))
 
 // documentation agent (Person 2's real module)
 const t2 = Date.now()
@@ -332,6 +390,16 @@ if (note) {
   record(v5.phase === 'completed', 'visit completed without referral')
 }
 
+// previous visits: by encounter id, date and status only
+await page.eval(`location.hash = '#/visits'`)
+await waitFor(page, "document.querySelector('[data-testid=encounter-id]')", 10000)
+const listed = await page.eval("[...document.querySelectorAll('[data-testid=encounter-id]')].map((e) => e.textContent)")
+const list = (await api(page, 'GET', '/visits')).body.visits
+record(listed.includes(fresh.label) && list.every((x) => !Object.keys(x).some((k) => /patient|name|file/.test(k))),
+  'previous visits list the encounter id, date and status, nothing about the patient', listed.join(', '))
+const stored = await page.eval("JSON.stringify(Object.keys(localStorage).sort()) + JSON.stringify(Object.keys(sessionStorage))")
+record(['["rafiq.lang"][]', '["rafiq.lang","rafiq.sidebar"][]'].includes(stored), 'browser storage holds only interface preferences (language, sidebar)', stored)
+
 // audit log in the UI
 await page.eval(`location.hash = '#/audit/${visitId}'`)
 await waitFor(page, "document.querySelector('table')", 10000)
@@ -340,6 +408,7 @@ const audit = auditAnswer.body
 if (!audit.events?.length) console.log('DEBUG audit', visitId, JSON.stringify(auditAnswer).slice(0, 300), await page.eval('location.hash'))
 const shown = await page.eval("document.querySelectorAll('tbody tr').length")
 record(shown === audit.events.length && audit.chain.ok, 'audit log shown from the real hash-chained log', `${shown} events, chain ok=${audit.chain.ok}`)
+record(audit.events.every((e) => e.encounter === fresh.label && !('patient' in e)), 'audit entries name the encounter, not a patient')
 const names = audit.events.map((e) => e.event)
 for (const need of ['consent_recorded', 'transcription_started', 'transcription_completed', 'transcript_review_approved', 'transcript_created'])
   record(names.includes(need), `audit has ${need}`)

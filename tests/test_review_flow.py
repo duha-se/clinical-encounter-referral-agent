@@ -238,6 +238,22 @@ class ReviewDecisionTests(FlowTestCase):
         actors = {e.actor for e in self.audit.events(ws.encounter_id) if e.stage == "review"}
         self.assertEqual(actors, {ACTOR})
 
+    def test_autosaved_text_is_never_marked_reviewed(self):
+        ws = self.transcribed()
+        seg = next(s for s in ws.session.segments if s["text"].strip() and not rf.open_required(s))
+        self.assertIsNone(self.flow.save_text(ws, seg["id"], seg["text"], ACTOR))  # unchanged: nothing recorded
+        self.assertNotIn("transcript_segment_edited", self.events(ws))
+        self.assertEqual(self.flow.save_text(ws, seg["id"], "  ", ACTOR).code, "empty_text")
+        self.assertIsNone(self.flow.save_text(ws, seg["id"], seg["text"] + "  نص ", ACTOR))
+        self.assertTrue(seg["text"].endswith(" نص") and seg["corrected"])  # stored as the session normalises it
+        self.assertEqual(seg["review"]["status"], "unreviewed")
+        self.assertNotIn("transcript_segment_reviewed", self.events(ws))
+        # an edit after a confirmation re-opens the segment
+        self.flow.save_and_next(ws, seg["id"], seg["text"], True, ACTOR)
+        self.assertEqual(seg["review"]["status"], "reviewed")
+        self.flow.save_text(ws, seg["id"], seg["text"] + " ثانية", ACTOR)
+        self.assertEqual(seg["review"]["status"], "unreviewed")
+
     def test_suggestion_is_applied_only_on_request_and_not_over_a_draft(self):
         ws = self.transcribed()
         seg, w = next((s, w) for s in ws.session.segments for w in rf.open_required(s) if w.get("suggestions"))
@@ -466,6 +482,57 @@ class ApprovalAndHandoffTests(FlowTestCase):
         fb, result = self.flow.hand_off(ws)
         self.assertTrue(result.ok)
         self.assertEqual(ws.phase, "handed_off")
+
+
+class WholeConversationApprovalTests(FlowTestCase):
+    """The React conversation view: one attested approval confirms the conversation; safety items stay individual."""
+
+    def decide_required(self, ws):
+        for seg in ws.session.segments:
+            for w in rf.open_required(seg):
+                self.assertIsNone(self.flow.keep_as_heard(ws, seg["id"], w["id"], ACTOR))
+            sp = seg.get("speaker")
+            if sp and seg["text"].strip() and sp["status"] not in ("confirmed", "corrected"):
+                role = sp["proposed_role"] if sp["status"] == "proposed" else "unknown"
+                self.assertIsNone(self.flow.set_segment_speaker(ws, seg["id"], role, ACTOR))
+
+    def test_required_items_and_speakers_still_block_and_nothing_is_marked(self):
+        ws = self.transcribed()
+        codes = [c for c, _ in self.flow.blockers(ws, ACTOR, False, confirm_all=True)]
+        self.assertNotIn("unreviewed", codes)  # no per-segment confirmation is asked for
+        self.assertIn("open_required", codes)
+        fb, result = self.flow.approve_and_hand_off(ws, True, ACTOR, False, confirm_all=True)
+        self.assertEqual((fb.code, result), ("approval_blocked", None))
+        self.assertTrue(all(s["review"]["status"] != "reviewed" for s in ws.session.segments))
+        self.assertNotIn("transcript_review_approved", self.events(ws))
+
+    def test_attestation_is_required_and_approval_confirms_every_segment_once(self):
+        ws = self.transcribed()
+        self.decide_required(ws)
+        self.assertEqual(self.flow.blockers(ws, ACTOR, False, confirm_all=True), [])
+        self.assertIn("unreviewed", [c for c, _ in self.flow.blockers(ws, ACTOR, False)])  # Streamlit flow unchanged
+        fb, _ = self.flow.approve_and_hand_off(ws, False, ACTOR, False, confirm_all=True)
+        self.assertEqual(fb.code, "attest_required")  # never approved without the explicit attestation
+        self.assertTrue(all(s["review"]["status"] != "reviewed" for s in ws.session.segments))
+        fb, result = self.flow.approve_and_hand_off(ws, True, ACTOR, False, confirm_all=True)
+        self.assertEqual(fb.code, "handed_off", (fb, result and result.reasons))
+        self.assertTrue(ws.session.is_approved)
+        self.assertTrue(all(s["review"]["status"] == "reviewed" and s["review"]["reviewed_by"] == ACTOR for s in ws.session.segments))
+        approved = [e for e in self.audit.events(ws.encounter_id) if e.event_type == "transcript_review_approved"]
+        self.assertEqual(len(approved), 1)
+        self.assertEqual(approved[0].details["confirmed_by_approval"], len(ws.session.segments))
+        self.assertFalse(any("listen" in e.event_type or "play" in e.event_type for e in self.audit.events(ws.encounter_id)))
+        seg = ws.session.segments[0]  # the approved transcript can not be changed any more
+        self.assertEqual(self.flow.save_text(ws, seg["id"], seg["text"] + " x", ACTOR).code, "read_only")
+
+    def test_a_failed_approval_leaves_no_segment_marked(self):
+        ws = self.transcribed()
+        self.decide_required(ws)
+        with mock.patch.object(self.audit, "record", side_effect=RuntimeError("disk full")):
+            fb, _ = self.flow.approve_and_hand_off(ws, True, ACTOR, False, confirm_all=True)
+        self.assertEqual(fb.code, "audit_failed")
+        self.assertFalse(ws.session.is_approved)
+        self.assertTrue(all(s["review"]["status"] != "reviewed" for s in ws.session.segments))
 
 
 class ProposedGuardrailTests(FlowTestCase):

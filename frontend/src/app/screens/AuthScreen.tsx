@@ -145,7 +145,7 @@ export function AuthScreen({ route }: { route: Route }) {
   if (sent) return <CheckEmail {...sent} />
   if (mode === 'register') return <Register onSent={(email) => setSent({ kind: 'register', email })} />
   if (mode === 'forgot') return <Forgot onSent={(email) => setSent({ kind: 'reset', email })} />
-  return <SignIn google={route.name === 'signin' || route.name === 'patients' ? (route as { google?: string }).google : undefined} />
+  return <SignIn google={route.name === 'signin' || route.name === 'new' ? (route as { google?: string }).google : undefined} />
 }
 
 function SignIn({ google }: { google?: string }) {
@@ -172,7 +172,7 @@ function SignIn({ google }: { google?: string }) {
     setUnverified(false)
     try {
       await signIn(form.email.trim(), form.password)
-      go({ name: 'patients' })
+      go({ name: 'new' })
     } catch (e) {
       setError(message(e))
       setUnverified(e instanceof ApiError && e.code === 'email_not_verified')
@@ -343,19 +343,24 @@ export function VerifyScreen({ token }: { token: string }) {
   const { t } = useText()
   const message = useMessage()
   const [state, setState] = useState<'busy' | 'done' | string>('busy')
+  const [confirmed, setConfirmed] = useState('')
   const once = useRef(false)  // a one-time link: never posted twice (StrictMode runs effects twice in development)
   useEffect(() => {
     if (once.current) return
     once.current = true
     scrub({ name: 'signin' })
-    api('POST', '/auth/verify-email', { token }).then(() => setState('done')).catch((e) => setState(message(e)))
+    api<{ email: string }>('POST', '/auth/verify-email', { token })
+      .then((r) => { setConfirmed(r.email); setState('done') }).catch((e) => setState(message(e)))
   }, [token, message])
   return (
     <AuthLayout>
       {state === 'busy' && <Spinner label={t('verifyTitle')} />}
       {state === 'done' && (
         <div className="space-y-4" data-testid="verified">
-          <Alert tone="success" title={t('verifiedTitle')}>{t('verifiedNote')}</Alert>
+          <Alert tone="success" title={t('verifiedTitle')}>
+            <p>{t('verifiedFor')} <bdi dir="ltr" className="font-semibold" data-testid="verified-email">{confirmed}</bdi></p>
+            <p>{t('verifiedNote')}</p>
+          </Alert>
           <Button type="button" variant="primary" onClick={() => go({ name: 'signin' })} className="w-full">{t('signIn')}</Button>
         </div>
       )}

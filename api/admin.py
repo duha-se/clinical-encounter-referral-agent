@@ -1,7 +1,8 @@
 """Account administration on the server itself (there is deliberately no web route for this).
 
-Signing up or signing in never grants clinical access. A person with access to this computer and its database
-decides who may see patients and visits:
+Where clinical approval is required (always on a real deployment; see api/main.py clinical_approval_required),
+signing up or signing in never grants clinical access: a person with access to this computer and its database decides
+who may see encounters (visits). The local academic version gives every verified account access without this step.
 
     python -m api.admin list
     python -m api.admin approve doctor@example.org     # grant clinical access (the email must be verified)
@@ -31,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("email")
     args = parser.parse_args(argv)
 
-    accounts = Accounts(Store())
+    accounts = Accounts(Store())  # stored approvals; what they mean depends on the server's policy (api/main.py)
     try:
         if args.command == "list":
             rows = accounts.store.all("SELECT * FROM doctors ORDER BY id")
@@ -43,7 +44,8 @@ def main(argv: list[str] | None = None) -> int:
                       f"{datetime.fromtimestamp(r['created_at']):%Y-%m-%d}")
         elif args.command in ("approve", "revoke"):
             doc = accounts.set_approval(args.email, args.command == "approve")
-            print(f"{doc['username']}: clinical access {'granted' if doc['clinician_approved'] else 'removed'}")
+            print(f"{doc['username']}: clinical access {'granted' if doc['clinician_approved'] else 'removed'} "
+                  "(needed where approval is required; the local academic version gives verified accounts access)")
         else:
             doc = accounts.set_email(args.username, args.email)
             print(f"{doc['username']}: email set; the doctor must verify it (Sign in -> resend the verification email)")

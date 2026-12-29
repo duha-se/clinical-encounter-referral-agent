@@ -5,7 +5,7 @@
 `--no-access-log`: request lines are not needed and could in future carry identifying data. Errors are logged with
 their type only. Every route below /api except the sign-in routes needs a session, and every clinical route also
 needs clinical access granted by an administrator (signing in alone never grants it). Every route that changes
-something needs the X-Rafiq-CSRF header (before sign-in: present; after: equal to the session's token). A doctor only ever sees their own patients and visits; anything else
+something needs the X-Rafiq-CSRF header (before sign-in: present; after: equal to the session's token). A doctor only ever sees their own visits (no patient identity is stored); anything else
 answers 404, as if it did not exist.
 """
 from __future__ import annotations
@@ -16,7 +16,8 @@ import re
 import secrets
 import time
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -52,17 +53,40 @@ def public_url_from_env() -> str:
     return raw
 
 
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+
+
+def clinical_approval_required(public_url: str, env: dict | None = None) -> bool:
+    """Whether clinical access needs an administrator's approval (api/admin.py approve).
+
+    The academic / testing version runs on this computer (RAFIQ_PUBLIC_URL is localhost or 127.0.0.1): there a
+    verified account has access at once, unless RAFIQ_CLINICAL_APPROVAL=required. On ANY other address approval is
+    mandatory; RAFIQ_CLINICAL_APPROVAL=off is refused there, so a real deployment can not switch it off by mistake.
+    """
+    env = os.environ if env is None else env
+    value = (env.get("RAFIQ_CLINICAL_APPROVAL") or "").strip().lower()
+    if value not in ("", "required", "off"):
+        raise ValueError("RAFIQ_CLINICAL_APPROVAL must be 'required' or 'off'")
+    if urlsplit(public_url).hostname not in LOCAL_HOSTS:
+        if value == "off":
+            raise ValueError("RAFIQ_CLINICAL_APPROVAL=off is only allowed when RAFIQ_PUBLIC_URL is this computer")
+        return True
+    return value == "required"
+
+
 class Services:
     def __init__(self, *, store: Store | None = None, audit=None, root: Path | None = None, engine_factory=None,
                  mailer: Mailer | None = None, google: GoogleOidc | None | Literal["env"] = "env",
-                 public_url: str | None = None):
+                 public_url: str | None = None, clinical_approval: bool | None = None):
         self.store = store or Store()
         orch, flow = v.build_services(audit, root=root, engine_factory=engine_factory)
-        self.accounts = Accounts(self.store)
+        self.public_url = (public_url or public_url_from_env()).rstrip("/")
+        self.clinical_approval = clinical_approval_required(self.public_url) if clinical_approval is None \
+            else clinical_approval
+        self.accounts = Accounts(self.store, approval_required=self.clinical_approval)
         self.audit = flow.audit
         self.visits = v.Visits(self.store, self.audit, orch, flow)
         self.registration_code = os.environ.get("RAFIQ_REGISTRATION_CODE") or None
-        self.public_url = (public_url or public_url_from_env()).rstrip("/")
         self.secure_cookie = os.environ.get("RAFIQ_SECURE_COOKIE") == "1" or self.public_url.startswith("https://")
         self.mailer = mailer if mailer is not None else Mailer(SmtpConfig.from_env())
         self.google = GoogleOidc.from_env(self.public_url) if google == "env" else google
@@ -101,20 +125,7 @@ class GoogleStart(BaseModel):
     password: str | None = Field(default=None, max_length=128)
 
 
-class NewPatient(BaseModel):
-    full_name: str = Field(min_length=2, max_length=120)
-    file_number: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
-    birth_year: int | None = Field(default=None, ge=1900, le=2100)
-    sex: Literal["female", "male", "other"] | None = None
-    language: Literal["ar", "he", "en"] = "ar"
-
-
-class Search(BaseModel):
-    query: str = Field(default="", max_length=120)
-
-
-class NewVisit(BaseModel):
-    patient_id: str = Field(min_length=3, max_length=40)
+class NewVisit(BaseModel):  # no patient identity: an encounter is known by its random id only
     language: Lang = "auto"
 
 
@@ -129,6 +140,7 @@ class StartBody(BaseModel):
 
 class ReviewBody(BaseModel):
     segment_id: str | None = Field(default=None, max_length=20)
+    segment_ids: list[Annotated[str, Field(max_length=20)]] | None = Field(default=None, max_length=50)
     warning_id: str | None = Field(default=None, max_length=80)
     cluster_id: str | None = Field(default=None, max_length=8)
     role: Literal["doctor", "patient", "unknown"] | None = None
@@ -140,6 +152,7 @@ class ReviewBody(BaseModel):
 
 class ApproveBody(BaseModel):
     attested: bool
+    version: str | None = Field(default=None, max_length=64)  # the transcript version the clinician approved
 
 
 class StatementEdit(BaseModel):
@@ -202,7 +215,8 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
         return doc
 
     def doctor(request: Request) -> dict:
-        """Signed in AND granted clinical access by an administrator. Signing in alone never grants it."""
+        """Signed in AND with clinical access under the server's policy: approved by an administrator (required on
+        every real deployment), or - in the local academic version only - a verified account."""
         doc = account(request)
         if not doc["clinician_approved"]:
             raise AuthError("clinician_not_approved")
@@ -242,7 +256,8 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
     @app.get("/api/auth/config")
     def auth_config():
         return {"registration_code_required": bool(svc().registration_code), "email_enabled": svc().mailer.enabled,
-                "google_enabled": svc().google is not None, "public_url": svc().public_url}
+                "google_enabled": svc().google is not None, "public_url": svc().public_url,
+                "clinical_approval_required": svc().clinical_approval}
 
     @app.post("/api/auth/register", status_code=202)
     def register(body: Register, request: Request, _: None = Depends(anonymous)):
@@ -271,8 +286,10 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
 
     @app.post("/api/auth/verify-email")
     def verify_email(body: TokenOnly, _: None = Depends(anonymous)):
-        svc().accounts.verify_email(body.token)
-        return {"status": "verified"}  # no session from a link: the doctor signs in with the password
+        doc = svc().accounts.verify_email(body.token)
+        # no session from a link: the doctor signs in with the password. The address is named so that a person with
+        # several confirmation emails can see which account this link was for (the link holder has that mailbox).
+        return {"status": "verified", "email": doc["email"]}
 
     @app.post("/api/auth/forgot-password", status_code=202)
     def forgot_password(body: EmailOnly, request: Request, _: None = Depends(anonymous)):
@@ -363,50 +380,12 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
                 svc().accounts.google_link(row["doctor_id"], claims)
                 return back("account", "linked")
             doc, token, _, created = svc().accounts.google_login(claims)
-            return back("patients", "created" if created else None, token)
+            return back("new", "created" if created else None, token)
         except OidcError as exc:
             log.warning("google sign-in refused: %s", exc.code)
             return back(route, exc.code)
         except AuthError as exc:
             return back(route, exc.code)
-
-    # ------------------------------------------------------------ patients
-    def patient_out(row: dict) -> dict:
-        last = svc().store.one("SELECT created_at FROM visits WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1",
-                               row["id"])
-        count = svc().store.one("SELECT COUNT(*) AS n FROM visits WHERE patient_id = ?", row["id"])["n"]
-        return {**{k: row[k] for k in ("id", "full_name", "file_number", "birth_year", "sex", "language", "created_at")},
-                "visits": count, "last_visit": last["created_at"] if last else None}
-
-    @app.post("/api/patients", status_code=201)
-    def create_patient(body: NewPatient, doc: dict = Depends(doctor)):
-        name = " ".join(body.full_name.split())
-        if re.search(r"[<>{}\\]", name) or len(name) < 2:
-            raise v.VisitError("invalid_input", 422)
-        if svc().store.one("SELECT id FROM patients WHERE doctor_id = ? AND file_number = ?", doc["id"], body.file_number):
-            raise v.VisitError("file_number_taken", 409)
-        pid = "pt_" + secrets.token_hex(8)
-        svc().store.run("INSERT INTO patients (id, doctor_id, full_name, file_number, birth_year, sex, language, "
-                        "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", pid, doc["id"], name, body.file_number,
-                        body.birth_year, body.sex, body.language, time.time())
-        return patient_out(svc().store.one("SELECT * FROM patients WHERE id = ?", pid))
-
-    @app.post("/api/patients/search")  # POST: the name never appears in a URL or a server log line
-    def search_patients(body: Search, doc: dict = Depends(doctor)):
-        q = " ".join(body.query.split())
-        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        rows = svc().store.all("SELECT * FROM patients WHERE doctor_id = ? AND (full_name LIKE ? ESCAPE '\\' OR "
-                               "file_number LIKE ? ESCAPE '\\') ORDER BY created_at DESC LIMIT 100", doc["id"], like, like)
-        return {"patients": [patient_out(r) for r in rows]}
-
-    @app.get("/api/patients/{patient_id}")
-    def get_patient(patient_id: str, doc: dict = Depends(doctor)):
-        row = svc().store.one("SELECT * FROM patients WHERE id = ? AND doctor_id = ?", patient_id, doc["id"])
-        if row is None:
-            raise v.VisitError("not_found", 404)
-        rows = svc().store.all("SELECT * FROM visits WHERE patient_id = ? AND doctor_id = ? ORDER BY created_at DESC",
-                               patient_id, doc["id"])
-        return {"patient": patient_out(row), "visits": [svc().visits.summary_row(r) for r in rows]}
 
     # ------------------------------------------------------------ sample recordings (synthetic or simulated only)
     @app.get("/api/samples")
@@ -442,14 +421,13 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
 
     @app.post("/api/visits", status_code=201)
     def create_visit(body: NewVisit, request: Request, doc: dict = Depends(doctor)):
-        return answer(svc().visits.create(doc, body.patient_id, body.language), request, doc)
+        return answer(svc().visits.create(doc, body.language), request, doc)
 
     @app.get("/api/visits")
     def recent_visits(doc: dict = Depends(doctor)):
-        rows = svc().store.all("SELECT v.*, p.full_name, p.file_number FROM visits v JOIN patients p ON p.id = v.patient_id "
-                               "WHERE v.doctor_id = ? ORDER BY v.updated_at DESC LIMIT 50", doc["id"])
-        return {"visits": [{**svc().visits.summary_row(r), "patient_name": r["full_name"], "file_number": r["file_number"]}
-                           for r in rows]}
+        rows = svc().store.all("SELECT * FROM visits WHERE doctor_id = ? AND (phase != 'new' OR encounter_id IS NOT NULL) "
+                               "ORDER BY updated_at DESC LIMIT 100", doc["id"])  # untouched new visits are not listed
+        return {"visits": [svc().visits.summary_row(r) for r in rows]}
 
     @app.get("/api/visits/{visit_id}")
     def get_visit(visit_id: str, request: Request, doc: dict = Depends(doctor)):
@@ -513,7 +491,7 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
 
     @app.post("/api/visits/{visit_id}/approve-transcript")
     def approve_transcript(visit_id: str, body: ApproveBody, request: Request, doc: dict = Depends(doctor)):
-        return act(visit_id, request, doc, lambda rt: svc().visits.approve_transcript(rt, doc, body.attested))
+        return act(visit_id, request, doc, lambda rt: svc().visits.approve_transcript(rt, doc, body.attested, body.version))
 
     @app.post("/api/visits/{visit_id}/draft")
     def draft(visit_id: str, request: Request, doc: dict = Depends(doctor)):
@@ -549,8 +527,8 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
     # ------------------------------------------------------------ audit (read from the real, hash-chained log)
     @app.get("/api/audit")
     def audit(visit_id: str | None = None, doc: dict = Depends(doctor)):
-        rows = svc().store.all("SELECT v.id, e.encounter_id, p.full_name FROM visits v JOIN patients p ON p.id = v.patient_id "
-                               "JOIN visit_encounters e ON e.visit_id = v.id WHERE v.doctor_id = ?", doc["id"])
+        rows = svc().store.all("SELECT v.id, e.encounter_id FROM visits v JOIN visit_encounters e ON e.visit_id = v.id "
+                               "WHERE v.doctor_id = ?", doc["id"])
         if visit_id is not None:
             if svc().store.one("SELECT id FROM visits WHERE id = ? AND doctor_id = ?", visit_id, doc["id"]) is None:
                 raise v.VisitError("not_found", 404)
@@ -560,7 +538,7 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
             for e in svc().audit.events(r["encounter_id"], limit=10_000):
                 events.append({"id": e.id, "ts": e.ts, "stage": e.stage, "event": e.event_type, "actor": e.actor,
                                "source_ids": list(e.source_ids), "details": e.details, "visit_id": r["id"],
-                               "patient": r["full_name"]})
+                               "encounter": v.encounter_label(r["id"])})
         events.sort(key=lambda e: e["id"], reverse=True)
         limit = 10_000 if visit_id else 500  # one visit: everything; all visits: the latest 500
         chain = svc().audit.verify_chain()

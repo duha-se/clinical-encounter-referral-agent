@@ -8,24 +8,28 @@ import { useText } from '../text'
 import { Alert, clock, Field, inputClass } from '../ui'
 import type { VisitApi } from './VisitScreen'
 
+const LANGS = ['ar', 'he', 'en']
 const MAX_SECONDS = 600  // the project limit; the backend refuses longer recordings anyway
 type Source = 'microphone' | 'upload' | 'demo'
 
 export function IntakePanel({ ctx }: { ctx: VisitApi }) {
-  const { t } = useText()
+  const { t, lang } = useText()
   const { visit, busy, run } = ctx
   const [source, setSource] = useState<Source>((visit.consent.valid && visit.source) || 'microphone')
   const [samples, setSamples] = useState<Sample[] | null>(null)
   const [sample, setSample] = useState<string>('')
-  const [language, setLanguage] = useState(visit.settings.language)
+  const [language, setLanguage] = useState(LANGS.includes(visit.settings.language) ? visit.settings.language : lang)
+  const [length, setLength] = useState<number | null>(null)  // seconds of the staged recording
+  const recorded = useRef<number | null>(null)
   const consented = visit.consent.valid && visit.consent.source === source
 
   useEffect(() => {
     api<{ samples: Sample[] }>('GET', '/samples').then((r) => {
       setSamples(r.samples)
-      setSample((s) => s || r.samples.find((x) => x.language === visit.patient.language)?.id || r.samples[0]?.id || '')
+      setSample((s) => s || r.samples.find((x) => x.language === lang)?.id || r.samples[0]?.id || '')
     }).catch(() => setSamples([]))
-  }, [visit.patient.language])
+  }, [lang])
+  useEffect(() => { if (!visit.staged) setLength(null) }, [visit.staged])
 
   const chooseSource = async (next: Source) => {
     if (next === source) return
@@ -94,22 +98,23 @@ export function IntakePanel({ ctx }: { ctx: VisitApi }) {
           : visit.staged ? (
             <div className="space-y-2">
               <p className="font-semibold">{t('recordingReady')}</p>
-              <audio controls preload="metadata" src={`/api/visits/${visit.id}/audio?which=staged&v=${visit.consent.source}`} className="w-full" aria-label={t('fullRecording')} />
+              <audio controls preload="metadata" src={`/api/visits/${visit.id}/audio?which=staged&v=${visit.consent.source}`} className="w-full" aria-label={t('fullRecording')}
+                onLoadedMetadata={(e) => setLength(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : recorded.current)} />
+              {length !== null && <p className="text-sm text-muted" data-testid="staged-duration">{t('duration')}: <bdi dir="ltr" className="tabular-nums">{clock(length)}</bdi> / {clock(MAX_SECONDS)}</p>}
               <Button disabled={busy} onClick={() => void run('DELETE', '/consent')}><Trash2 aria-hidden className="size-5" />{t('discardRecording')}</Button>
             </div>
-          ) : source === 'microphone' ? <Recorder ctx={ctx} /> : <Uploader ctx={ctx} />)}
+          ) : source === 'microphone' ? <Recorder ctx={ctx} onDone={(sec) => { recorded.current = sec }} /> : <Uploader ctx={ctx} />)}
       </Card>
 
       <Card className="space-y-4 self-start">
         <Field label={t('speechLanguage')}>
           <select data-testid="language" value={language} onChange={(e) => setLanguage(e.target.value)} className={inputClass}>
-            <option value="auto">{t('langAuto')}</option>
             <option value="ar">{t('langAr')}</option>
             <option value="he">{t('langHe')}</option>
             <option value="en">{t('langEn')}</option>
           </select>
         </Field>
-        {source === 'demo' && chosen && language !== 'auto' && language !== chosen.language && <Alert tone="warning">{t('languageDiffers')}</Alert>}
+        {source === 'demo' && chosen && language !== chosen.language && <Alert tone="warning">{t('languageDiffers')}</Alert>}
         <p className="text-sm text-muted">{t('maxDuration')}</p>
         <Button data-testid="start" variant="approve" className="w-full" disabled={!ready || busy} onClick={() => void start()}>
           <Play aria-hidden className="size-5 rtl:-scale-x-100" />{t('startTranscription')}
@@ -141,7 +146,7 @@ function Uploader({ ctx }: { ctx: VisitApi }) {
   )
 }
 
-function Recorder({ ctx }: { ctx: VisitApi }) {
+function Recorder({ ctx, onDone }: { ctx: VisitApi; onDone: (seconds: number) => void }) {
   const { t } = useText()
   const [recording, setRecording] = useState(false)
   const [seconds, setSeconds] = useState(0)
@@ -163,13 +168,14 @@ function Recorder({ ctx }: { ctx: VisitApi }) {
         window.clearInterval(tick.current)
         stream.getTracks().forEach((x) => x.stop())
         setRecording(false)
+        onDone((Date.now() - began) / 1000)
         void ctx.run('PUT', '/audio', undefined, { data: new Blob(chunks, { type: r.mimeType }), name: 'recording' })
       }
       rec.current = r
+      const began = Date.now()
       r.start(1000)
       setSeconds(0)
       setRecording(true)
-      const began = Date.now()
       tick.current = window.setInterval(() => {
         const s = (Date.now() - began) / 1000
         setSeconds(s)

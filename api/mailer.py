@@ -70,6 +70,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str]]] = {
 }
 
 
+# First line of every message: which account the email is about. Several Rafiq emails can share a subject (Gmail
+# then shows them as one conversation), so the recipient is named where the preview line shows it.
+FOR_LINE = {"en": "For the Rafiq account {email}", "ar": "لحساب رفيق {email}", "he": "עבור חשבון רפיק {email}"}
+
+
 class MailError(Exception):
     pass
 
@@ -119,7 +124,8 @@ class Mailer:
         msg["Subject"] = subject
         msg["Message-ID"] = make_msgid(domain=parseaddr(self.config.sender)[1].split("@")[-1])
         msg["Auto-Submitted"] = "auto-generated"
-        msg.set_content(body.format(name=" ".join(name.split())[:80], link=link))
+        first = (FOR_LINE.get(lang) or FOR_LINE["en"]).format(email=to)
+        msg.set_content(first + "\n\n" + body.format(name=" ".join(name.split())[:80], link=link))
         return msg
 
     def deliver(self, msg: EmailMessage) -> None:

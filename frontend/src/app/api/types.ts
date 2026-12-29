@@ -12,29 +12,15 @@ export interface Doctor {
   has_password: boolean
 }
 
-export interface AuthConfig { registration_code_required: boolean; email_enabled: boolean; google_enabled: boolean; public_url: string }
-
-export interface Patient {
-  id: string
-  full_name: string
-  file_number: string
-  birth_year: number | null
-  sex: 'female' | 'male' | 'other' | null
-  language: 'ar' | 'he' | 'en'
-  created_at: number
-  visits: number
-  last_visit: number | null
-}
+export interface AuthConfig { registration_code_required: boolean; email_enabled: boolean; google_enabled: boolean; public_url: string; clinical_approval_required?: boolean }
 
 export interface VisitSummary {
   id: string
-  patient_id: string
+  label: string
   created_at: number
   updated_at: number
   phase: string
-  source: string | null
-  patient_name?: string
-  file_number?: string
+  source: 'microphone' | 'upload' | 'demo' | null
 }
 
 export interface Sample {
@@ -118,8 +104,9 @@ export interface TeamSegment { id: number; start: number; end: number; text: str
 
 export interface Visit {
   id: string
+  label: string  // the encounter id shown to doctors: ENC-XXXX-XXXX-XXXX-XXXX (no patient identity)
+  created_at: number
   phase: string
-  patient: Patient
   settings: { language: string; model: string; device: string; segmentation: string }
   source: 'microphone' | 'upload' | 'demo' | null
   consent: { status: string | null; source: string | null; valid: boolean }
@@ -133,6 +120,7 @@ export interface Visit {
     segments: Segment[]
     summary: { total: number; reviewed: number; corrected: number; open_required: number; resolved: number }
     approved: boolean
+    version: string  // changes with every edit or decision; the approval names the version it approves
     language: string | null
     speakers: { status: string; roles: string; close_voices: boolean; clusters: Voice[] } | null
   }
@@ -157,5 +145,5 @@ export interface AuditEntry {
   source_ids: number[]
   details: Record<string, unknown>
   visit_id: string
-  patient: string
+  encounter: string
 }

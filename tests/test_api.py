@@ -39,6 +39,7 @@ ANON = {"X-Rafiq-CSRF": "-"}  # what the web client sends before it has a sessio
 
 class ApiCase(unittest.TestCase):
     google = None  # tests/test_auth.py sets a local OpenID provider
+    clinical_approval = None  # None: the policy for http://testserver (not this computer) = approval required
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -57,7 +58,7 @@ class ApiCase(unittest.TestCase):
                                           root=self.tmp / "audio", engine_factory=fake_engine_factory(),
                                           mailer=mailer, public_url="http://testserver",
                                           google=self.google.config("http://testserver/api/auth/google/callback")
-                                          if self.google else None)
+                                          if self.google else None, clinical_approval=self.clinical_approval)
         self.app = api_main.create_app(self.services, serve_frontend=False)
 
     # ------------------------------------------------------------ account helpers (all through the real routes)
@@ -90,10 +91,11 @@ class ApiCase(unittest.TestCase):
         self.approve(email)
         return self.login(email)
 
-    def patient(self, c, h, file_number="F-1", name="Synthetic Patient") -> str:
-        r = c.post("/api/patients", json={"full_name": name, "file_number": file_number, "birth_year": 1970}, headers=h)
+    def visit(self, c, h, language="ar") -> str:
+        """A new encounter: no patient is registered or chosen."""
+        r = c.post("/api/visits", json={"language": language}, headers=h)
         self.assertEqual(r.status_code, 201, r.text)
-        return r.json()["id"]
+        return r.json()["visit"]["id"]
 
 
 class AccountTests(ApiCase):
@@ -119,10 +121,12 @@ class AccountTests(ApiCase):
         self.assertEqual(r.json()["error"], "login_failed")  # the unverified state is only told to the password holder
         mail = self.sink.wait_for("amal@clinic.test")[0]
         self.assertIn("http://testserver/#/verify/", mail["body"])
+        self.assertTrue(mail["body"].startswith("For the Rafiq account amal@clinic.test"))  # named in the preview line
         self.assertNotIn(PASSWORD, mail["raw"].decode("utf-8", "replace"))
         token = SmtpSink.link(mail, "verify")
         anon = TestClient(self.app)
-        self.assertEqual(anon.post("/api/auth/verify-email", json={"token": token}, headers=ANON).status_code, 200)
+        r = anon.post("/api/auth/verify-email", json={"token": token}, headers=ANON)
+        self.assertEqual((r.status_code, r.json()), (200, {"status": "verified", "email": "amal@clinic.test"}))
         r = anon.post("/api/auth/verify-email", json={"token": token}, headers=ANON)
         self.assertEqual((r.status_code, r.json()["error"]), (400, "link_invalid"))  # single use
         self.login()
@@ -200,12 +204,12 @@ class AccountTests(ApiCase):
         self.verify("amal@clinic.test")
         c, h = self.login()
         self.assertFalse(c.get("/api/auth/me").json()["doctor"]["clinician_approved"])
-        for method, url in (("post", "/api/patients/search"), ("get", "/api/visits"), ("get", "/api/audit"),
-                            ("get", "/api/samples"), ("post", "/api/patients")):
-            r = c.request(method.upper(), url, json={"full_name": "A B", "file_number": "1"}, headers=h)
+        for method, url in (("post", "/api/visits"), ("get", "/api/visits"), ("get", "/api/audit"),
+                            ("get", "/api/samples")):
+            r = c.request(method.upper(), url, json={"language": "ar"}, headers=h)
             self.assertEqual((r.status_code, r.json()["error"]), (403, "clinician_not_approved"), url)
         self.approve("amal@clinic.test")
-        self.assertEqual(c.post("/api/patients/search", json={}, headers=h).status_code, 200)
+        self.assertEqual(c.post("/api/visits", json={}, headers=h).status_code, 201)
         with mock.patch("sys.stdout"):
             self.assertEqual(admin.main(["revoke", "amal@clinic.test"]), 0)
         self.assertEqual(c.get("/api/visits").status_code, 401)  # revoking also ends the sessions
@@ -251,7 +255,7 @@ class AccountTests(ApiCase):
 
     def test_everything_needs_a_session_and_changes_need_the_csrf_header(self):
         anon = TestClient(self.app)
-        for method, url in (("post", "/api/patients/search"), ("get", "/api/visits"), ("get", "/api/audit"),
+        for method, url in (("post", "/api/visits/vis_0123456789abcdef/consent"), ("get", "/api/visits"), ("get", "/api/audit"),
                             ("get", "/api/samples"), ("post", "/api/visits")):
             self.assertEqual(anon.request(method.upper(), url, json={}).status_code, 401, url)
         for url in ("/api/auth/login", "/api/auth/register", "/api/auth/forgot-password", "/api/auth/verify-email",
@@ -259,18 +263,18 @@ class AccountTests(ApiCase):
             r = anon.post(url, json={"email": "amal@clinic.test", "password": PASSWORD})  # no header: cross-site form
             self.assertEqual((r.status_code, r.json()["error"]), (403, "csrf"), url)
         c, h = self.client()
-        r = c.post("/api/patients", json={"full_name": "A B", "file_number": "1"})
+        r = c.post("/api/visits", json={})
         self.assertEqual((r.status_code, r.json()["error"]), (403, "csrf"))
-        r = c.post("/api/patients", json={"full_name": "A B", "file_number": "1"}, headers={"X-Rafiq-CSRF": "forged"})
+        r = c.post("/api/visits", json={}, headers={"X-Rafiq-CSRF": "forged"})
         self.assertEqual(r.status_code, 403)
 
     def test_security_headers_and_no_input_echo(self):
         c, h = self.client()
-        r = c.post("/api/patients", json={"full_name": "<script>alert(1)</script>", "file_number": "1"}, headers=h)
+        r = c.post("/api/visits", json={"language": "<script>alert(1)</script>"}, headers=h)
         self.assertEqual(r.status_code, 422)
         self.assertNotIn("script", r.text)
-        r = c.post("/api/patients", json={"full_name": "Ok Name", "file_number": "../../etc"}, headers=h)
-        self.assertEqual(r.status_code, 422)
+        r = c.get("/api/visits/..%2F..%2Fetc", headers=h)
+        self.assertEqual(r.status_code, 404)
         self.assertIn("frame-ancestors 'none'", r.headers["content-security-policy"])
         self.assertEqual(r.headers["x-content-type-options"], "nosniff")
         self.assertEqual(r.headers["cache-control"], "no-store")
@@ -280,28 +284,41 @@ class AccessTests(ApiCase):
     def test_a_doctor_sees_only_their_own_records(self):
         a, ha = self.client("a@clinic.test", "Dr A")
         b, hb = self.client("b@clinic.test", "Dr B")
-        pid = self.patient(a, ha, name="Only For A")
-        vid = a.post("/api/visits", json={"patient_id": pid}, headers=ha).json()["visit"]["id"]
-        self.assertEqual(b.post("/api/patients/search", json={"query": "Only"}, headers=hb).json()["patients"], [])
-        for method, url in (("get", f"/api/patients/{pid}"), ("get", f"/api/visits/{vid}"),
-                            ("post", f"/api/visits/{vid}/consent"), ("get", f"/api/visits/{vid}/audio"),
-                            ("get", f"/api/audit?visit_id={vid}")):
+        vid = self.visit(a, ha)
+        a.post(f"/api/visits/{vid}/consent", json={"source": "upload"}, headers=ha)  # now listed for A
+        self.assertEqual([x["id"] for x in a.get("/api/visits").json()["visits"]], [vid])
+        self.assertEqual(b.get("/api/visits").json()["visits"], [])
+        for method, url in (("get", f"/api/visits/{vid}"), ("post", f"/api/visits/{vid}/consent"),
+                            ("get", f"/api/visits/{vid}/audio"), ("get", f"/api/audit?visit_id={vid}"),
+                            ("post", f"/api/visits/{vid}/withdraw")):
             r = b.request(method.upper(), url, json={"source": "upload"}, headers=hb)
             self.assertEqual(r.status_code, 404, url)
-        r = b.post("/api/visits", json={"patient_id": pid}, headers=hb)
-        self.assertEqual(r.status_code, 404)
 
-    def test_search_is_literal(self):
+    def test_no_patient_identity_is_asked_for_stored_or_returned(self):
         c, h = self.client()
-        self.patient(c, h, "F-1", "Maya Haddad")
-        self.patient(c, h, "F-2", "Omar Saleh")
-        found = lambda q: [p["full_name"] for p in c.post("/api/patients/search", json={"query": q}, headers=h).json()["patients"]]  # noqa: E731
-        self.assertEqual(found("maya"), ["Maya Haddad"])
-        self.assertEqual(found("%"), [])
-        self.assertEqual(found("' OR 1=1 --"), [])
-        self.assertEqual(sorted(found("")), ["Maya Haddad", "Omar Saleh"])
-        self.assertEqual(c.post("/api/patients", json={"full_name": "Other", "file_number": "F-1"}, headers=h).json()["error"],
-                         "file_number_taken")
+        r = c.post("/api/visits", json={"language": "ar", "patient_id": "pt_0000000000000001", "full_name": "Maya Haddad",
+                                        "file_number": "F-1", "birth_year": 1970}, headers=h)  # an old client
+        self.assertEqual(r.status_code, 201)
+        view = r.json()["visit"]
+        self.assertNotIn("patient", view)
+        self.assertRegex(view["label"], r"^ENC-[0-9A-F]{4}(-[0-9A-F]{4}){3}$")
+        self.assertNotIn("Maya", r.text)
+        row = self.services.store.one("SELECT * FROM visits WHERE id = ?", view["id"])
+        self.assertNotIn("patient_id", row)  # the database has no place for a patient at all
+        self.assertIsNone(self.services.store.one("SELECT name FROM sqlite_master WHERE name = 'patients'"))
+        for url in ("/api/patients", "/api/patients/search"):  # the patient routes are gone
+            self.assertIn(c.post(url, json={"full_name": "X Y", "file_number": "1"}, headers=h).status_code, (404, 405))
+
+    def test_new_visit_reuses_an_untouched_one(self):
+        c, h = self.client()
+        first = self.visit(c, h)
+        self.assertEqual(self.visit(c, h, "he"), first)  # opening "New visit" again: no empty visit left behind
+        self.assertEqual(c.get(f"/api/visits/{first}").json()["visit"]["settings"]["language"], "he")
+        self.assertEqual(c.get("/api/visits").json()["visits"], [])  # an untouched visit is not a previous visit
+        c.post(f"/api/visits/{first}/consent", json={"source": "demo"}, headers=h)
+        second = self.visit(c, h)
+        self.assertNotEqual(second, first)
+        self.assertEqual([x["id"] for x in c.get("/api/visits").json()["visits"]], [first])
 
 
 class WorkflowTests(ApiCase):
@@ -316,9 +333,7 @@ class WorkflowTests(ApiCase):
     def started(self):
         require("arabic_visits")
         c, h = self.client()
-        pid = self.patient(c, h)
-        vid = c.post("/api/visits", json={"patient_id": pid, "language": "ar"}, headers=h).json()["visit"]["id"]
-        return c, h, vid
+        return c, h, self.visit(c, h)
 
     def test_nothing_before_consent(self):
         c, h, vid = self.started()
@@ -352,13 +367,16 @@ class WorkflowTests(ApiCase):
         self.assertEqual(c.get(f"/api/visits/{vid}", headers=h).json()["visit"]["consent"],
                          {"status": "granted", "source": "upload", "valid": True})
         audio = (SAMPLE_AUDIO / "visit_002" / "full_visit.wav").read_bytes()
-        r = c.put(f"/api/visits/{vid}/audio", content=audio, headers={**h, "X-File-Name": "visit.wav"})
+        r = c.put(f"/api/visits/{vid}/audio", content=audio, headers={**h, "X-File-Name": "Maya%20Haddad%20visit.wav"})
         self.assertTrue(r.json()["visit"]["staged"])
         self.assertEqual(c.get(f"/api/visits/{vid}/audio?which=staged", headers=h).content, audio)
         r = c.post(f"/api/visits/{vid}/start", json={"language": "ar"}, headers=h)
         self.assertIsNone(r.json()["feedback"], r.json())
         view = self.wait(c, h, vid)
         self.assertEqual(view["phase"], "review", view.get("error"))
+        stored = "".join(p.read_text() for p in (self.tmp / "audio").rglob("metadata.json"))
+        self.assertIn('"recording.wav"', stored)  # only the extension of the browser's file name is kept
+        self.assertNotIn("Maya", stored)
         segs = view["transcript"]["segments"]
         self.assertTrue(segs and all("confidence" in s and "tokens" in s for s in segs))
         self.assertTrue(any(w["blocking"] for s in segs for w in s["warnings"]))  # real guardrail warnings
@@ -406,6 +424,61 @@ class WorkflowTests(ApiCase):
         self.assertEqual(after["phase"], "review")
         self.assertTrue(after["transcript"]["segments"][0]["corrected"])
         self.assertTrue(after["consent"]["valid"])
+
+    def test_conversation_review_autosaves_and_one_approval_confirms_the_conversation(self):
+        """The React conversation editor: autosave, individual safety and speaker decisions, one attested approval."""
+        c, h, vid = self.started()
+        c.post(f"/api/visits/{vid}/consent", json={"source": "upload"}, headers=h)
+        c.put(f"/api/visits/{vid}/audio", content=(SAMPLE_AUDIO / "visit_002" / "full_visit.wav").read_bytes(), headers=h)
+        c.post(f"/api/visits/{vid}/start", json={}, headers=h)
+        view = self.wait(c, h, vid)
+        segs = view["transcript"]["segments"]
+        review = lambda action, **body: c.post(f"/api/visits/{vid}/review/{action}", json=body, headers=h)
+        approve = lambda **body: c.post(f"/api/visits/{vid}/approve-transcript", json=body, headers=h)
+        self.assertNotIn("unreviewed", [b["code"] for b in view["blockers"]])  # no per-segment confirmation asked
+        self.assertIn("open_required", [b["code"] for b in view["blockers"]])
+        self.assertEqual(review("confirm", segment_ids=[segs[0]["id"]]).status_code, 422)  # no such step any more
+
+        first = segs[0]
+        r = review("edit", segment_id=first["id"], text=first["text"] + " نص")
+        self.assertIsNone(r.json()["feedback"], r.json())  # quiet: the screen shows its own save state
+        after = r.json()["visit"]["transcript"]["segments"][0]
+        self.assertEqual((after["corrected"], after["reviewed"]), (True, False))
+        self.assertEqual(review("edit", segment_id=first["id"]).status_code, 422)  # no text
+        self.assertEqual(review("edit", segment_id="seg_9999", text="x").status_code, 422)
+
+        self.assertEqual(approve(attested=True).json()["feedback"]["code"], "approval_blocked")  # items still open
+        v = r.json()["visit"]
+        for s in v["transcript"]["segments"]:  # individual decisions: safety items and speakers only
+            for w in s["warnings"]:
+                if w["blocking"] and w["status"] == "open":
+                    self.assertIsNone(review("keep", segment_id=s["id"], warning_id=w["id"]).json()["feedback"])
+        v = c.get(f"/api/visits/{vid}", headers=h).json()["visit"]
+        spoken = [s["id"] for s in v["transcript"]["segments"]
+                  if s["speaker"] and s["text"].strip() and s["speaker"]["status"] not in ("confirmed", "corrected")]
+        if spoken:  # one request for a paragraph, one decision and one audit record per segment
+            r = review("segment_speaker", segment_ids=spoken[:50], role="patient")
+            self.assertIsNone(r.json()["feedback"], r.json())
+            for x in spoken[50:]:
+                review("segment_speaker", segment_id=x, role="patient")
+        v = c.get(f"/api/visits/{vid}", headers=h).json()["visit"]
+        self.assertEqual(v["blockers"], [])
+        self.assertFalse(any(s["reviewed"] for s in v["transcript"]["segments"] if s["id"] != first["id"]))  # nothing auto
+        version = v["transcript"]["version"]
+        review("edit", segment_id=first["id"], text=first["text"] + " نص آخر")  # changed after the screen was shown
+        r = approve(attested=True, version=version)
+        self.assertEqual((r.status_code, r.json()["error"]), (409, "transcript_changed"))
+        v = c.get(f"/api/visits/{vid}", headers=h).json()["visit"]
+        self.assertEqual(approve(attested=False, version=v["transcript"]["version"]).json()["feedback"]["code"], "attest_required")
+        r = approve(attested=True, version=v["transcript"]["version"])
+        self.assertEqual(r.json()["feedback"]["code"], "handed_off", r.json())
+        events = c.get(f"/api/audit?visit_id={vid}", headers=h).json()["events"]
+        approved = [e for e in events if e["event"] == "transcript_review_approved"]
+        self.assertEqual(len(approved), 1)
+        self.assertEqual(approved[0]["details"]["confirmed_by_approval"], len(segs))
+        self.assertEqual(sum(e["event"] == "transcript_segment_speaker_set" for e in events), len(spoken))
+        self.assertFalse(any("play" in e["event"] or "listen" in e["event"] for e in events))
+        self.assertEqual(review("edit", segment_id=first["id"], text="x").json()["error"], "read_only")
 
     def test_withdrawal_stops_everything(self):
         c, h, vid = self.started()

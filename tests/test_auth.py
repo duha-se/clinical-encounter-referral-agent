@@ -21,6 +21,7 @@ import httpx  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from api.google import GoogleOidc, rsa_sha256_verify  # noqa: E402
+from api.main import clinical_approval_required  # noqa: E402
 from api.mailer import MailError, SmtpConfig  # noqa: E402
 from api.store import Store  # noqa: E402
 from tests.oidc_provider import LocalOidcProvider  # noqa: E402
@@ -65,7 +66,7 @@ class GoogleSignInTests(GoogleCase):
     def test_new_doctor_with_google(self):
         c = TestClient(self.app)
         self.assertTrue(c.get("/api/auth/config").json()["google_enabled"])
-        self.assertEqual(self.google_round_trip(c), "/#/patients?google=created")
+        self.assertEqual(self.google_round_trip(c), "/#/new?google=created")
         me = c.get("/api/auth/me").json()["doctor"]
         self.assertEqual((me["email"], me["display_name"], me["email_verified"], me["google_linked"], me["has_password"]),
                          ("amal@clinic.test", "Dr Amal Google", True, True, False))
@@ -78,7 +79,7 @@ class GoogleSignInTests(GoogleCase):
         self.assertEqual(query["redirect_uri"], "http://testserver/api/auth/google/callback")
 
         again = TestClient(self.app)  # the same Google account later: the same Rafiq account, found by `sub`
-        self.assertEqual(self.google_round_trip(again), "/#/patients")
+        self.assertEqual(self.google_round_trip(again), "/#/new")
         self.assertEqual(again.get("/api/auth/me").json()["doctor"]["id"], me["id"])
         self.assertEqual(self.services.store.one("SELECT COUNT(*) AS n FROM doctors")["n"], 1)
         # a Google-only account has no Rafiq password: password sign-in fails like any wrong password
@@ -117,7 +118,7 @@ class GoogleSignInTests(GoogleCase):
         self.assertEqual(self.google_round_trip(c, "link", PASSWORD, h), "/#/account?google=linked")
         self.assertTrue(c.get("/api/auth/me").json()["doctor"]["google_linked"])
         later = TestClient(self.app)
-        self.assertEqual(self.google_round_trip(later), "/#/patients")
+        self.assertEqual(self.google_round_trip(later), "/#/new")
         me = later.get("/api/auth/me").json()["doctor"]
         self.assertEqual((me["email"], me["clinician_approved"]), ("amal@clinic.test", True))
         self.login()  # the password still works too
@@ -143,7 +144,7 @@ class GoogleSignInTests(GoogleCase):
         """Someone registered the owner's address first (never verified). The owner then uses Google."""
         self.register(password="attacker pass 2026")
         c = TestClient(self.app)
-        self.assertEqual(self.google_round_trip(c), "/#/patients")
+        self.assertEqual(self.google_round_trip(c), "/#/new")
         me = c.get("/api/auth/me").json()["doctor"]
         self.assertEqual((me["google_linked"], me["email_verified"], me["has_password"]), (True, True, False))
         r = TestClient(self.app).post("/api/auth/login", json={"email": "amal@clinic.test",
@@ -206,6 +207,54 @@ class GoogleSignInTests(GoogleCase):
         self.assertEqual(r.json(), {"error": "google_wrong_address", "params": {"url": "http://testserver"}})
 
 
+class AcademicAccessTests(GoogleCase):
+    """The local academic version: a verified account has clinical access at once, without an administrator."""
+    clinical_approval = False
+
+    def test_verified_email_gives_access_at_once(self):
+        self.register()
+        r = TestClient(self.app).post("/api/auth/login", json={"email": "amal@clinic.test", "password": PASSWORD},
+                                      headers=ANON)
+        self.assertEqual(r.json()["error"], "email_not_verified")  # still: no sign-in before the emailed link
+        self.verify("amal@clinic.test")
+        c, h = self.login()  # no admin step
+        self.assertTrue(c.get("/api/auth/me").json()["doctor"]["clinician_approved"])
+        self.assertEqual(c.get("/api/visits").status_code, 200)
+        self.assertEqual(self.visit(c, h)[:4], "vis_")
+        self.assertTrue(c.get("/api/auth/config").json()["clinical_approval_required"] is False)
+        # the stored approval is untouched: a later switch to "required" still needs an administrator
+        self.assertEqual(self.services.store.one("SELECT clinician_approved FROM doctors")["clinician_approved"], 0)
+
+    def test_google_gives_access_at_once(self):
+        c = TestClient(self.app)
+        self.assertEqual(self.google_round_trip(c), "/#/new?google=created")
+        self.assertTrue(c.get("/api/auth/me").json()["doctor"]["clinician_approved"])
+        self.assertEqual(c.get("/api/visits").status_code, 200)
+
+    def test_isolation_and_linking_rules_still_hold(self):
+        a, ha = self.client("a@clinic.test", "Dr A")
+        b, hb = self.client("b@clinic.test", "Dr B")
+        vid = self.visit(a, ha)
+        self.assertEqual(b.get(f"/api/visits/{vid}").status_code, 404)
+        self.assertEqual(b.get(f"/api/visits/{vid}/audio").status_code, 404)
+        self.google.next_user = {**GOOGLE_USER, "email": "a@clinic.test"}
+        self.assertEqual(self.google_round_trip(TestClient(self.app)), "/#/signin?google=google_link_required")
+        self.assertEqual(self.services.store.one("SELECT COUNT(*) AS n FROM doctors")["n"], 2)
+
+
+class AccessPolicyTests(unittest.TestCase):
+    def test_approval_is_optional_only_on_this_computer(self):
+        self.assertFalse(clinical_approval_required("http://localhost:8000", {}))
+        self.assertFalse(clinical_approval_required("http://127.0.0.1:8000", {}))
+        self.assertTrue(clinical_approval_required("http://localhost:8000", {"RAFIQ_CLINICAL_APPROVAL": "required"}))
+        self.assertTrue(clinical_approval_required("https://rafiq.example.org", {}))  # any real deployment
+        self.assertTrue(clinical_approval_required("http://192.168.1.20:8000", {}))
+        with self.assertRaises(ValueError):  # can not be switched off on a real deployment
+            clinical_approval_required("https://rafiq.example.org", {"RAFIQ_CLINICAL_APPROVAL": "off"})
+        with self.assertRaises(ValueError):
+            clinical_approval_required("http://localhost:8000", {"RAFIQ_CLINICAL_APPROVAL": "maybe"})
+
+
 class OidcUnitTests(unittest.TestCase):
     def test_endpoints_must_be_https(self):
         with self.assertRaises(ValueError):
@@ -259,15 +308,15 @@ class MigrationTests(unittest.TestCase):
             db.commit()
             db.close()
             store = Store(path)
-            store.run("INSERT INTO visits (id, doctor_id, patient_id, created_at, updated_at, phase, session_key, "
-                      "settings) VALUES ('vs_0000000000000001', 1, 'pt_0000000000000001', 1, 1, 'new', 'k', '{}')")
+            store.run("INSERT INTO visits (id, doctor_id, created_at, updated_at, phase, session_key, "
+                      "settings) VALUES ('vs_0000000000000001', 1, 1, 1, 'new', 'k', '{}')")
             store.run("INSERT INTO documents (visit_id, kind, sha256, body, approved_by, created_at) VALUES "
                       "('vs_0000000000000001', 'transcript', 'h', 'b', 'dr.old', 1)")
             Store(path)  # opening again changes nothing
             old = store.one("SELECT * FROM doctors WHERE username = 'dr.old'")
             self.assertEqual((old["display_name"], old["password_hash"], old["clinician_approved"], old["email"]),
                              ("Dr Old", "scrypt$32768$00$00", 1, None))  # access kept; email set by the admin
-            self.assertEqual(store.one("SELECT full_name FROM patients")["full_name"], "Synthetic")
+            self.assertIsNone(store.one("SELECT name FROM sqlite_master WHERE name = 'patients'"))  # legacy table removed
             self.assertEqual(store.one("SELECT COUNT(*) AS n FROM visits")["n"], 1)
             self.assertEqual(store.one("SELECT COUNT(*) AS n FROM documents")["n"], 1)
             store.run("INSERT INTO doctors (username, display_name, password_hash, created_at, email) VALUES "
@@ -277,6 +326,81 @@ class MigrationTests(unittest.TestCase):
             with self.assertRaises(sqlite3.IntegrityError):  # one account per address
                 store.run("INSERT INTO doctors (username, display_name, password_hash, created_at, email) VALUES "
                           "('dr-dup', 'Dr Dup', '', 1, 'new@clinic.test')")
+
+
+class PatientRemovalMigrationTests(unittest.TestCase):
+    """A database with the legacy `patients` table and visits.patient_id: both are removed; every account, visit,
+    attempt, document, account event and token is kept; a backup is taken first; the checks pass."""
+
+    def legacy_database(self, path: Path) -> None:
+        Store(path)  # current tables
+        db = sqlite3.connect(path)
+        db.executescript("""
+            PRAGMA foreign_keys = OFF;
+            CREATE TABLE patients (id TEXT PRIMARY KEY, doctor_id INTEGER NOT NULL REFERENCES doctors(id),
+                full_name TEXT NOT NULL, file_number TEXT NOT NULL, birth_year INTEGER, sex TEXT,
+                language TEXT NOT NULL, created_at REAL NOT NULL, UNIQUE (doctor_id, file_number));
+            DROP TABLE visits;
+            CREATE TABLE visits (id TEXT PRIMARY KEY, doctor_id INTEGER NOT NULL REFERENCES doctors(id),
+                patient_id TEXT NOT NULL REFERENCES patients(id), created_at REAL NOT NULL, updated_at REAL NOT NULL,
+                phase TEXT NOT NULL, encounter_id TEXT, session_key TEXT NOT NULL, settings TEXT NOT NULL,
+                source_kind TEXT, error TEXT, review TEXT, orchestrator TEXT, timing TEXT);
+            CREATE INDEX idx_visits_patient ON visits (patient_id, created_at);
+            INSERT INTO doctors (username, display_name, password_hash, created_at) VALUES ('dr-old', 'Dr Old', '', 1);
+            INSERT INTO patients VALUES ('pt_0000000000000001', 1, 'Zzsynthetic Qqpatient', 'F-1', 1970, NULL, 'ar', 1);
+            INSERT INTO visits VALUES ('vis_0000000000000001', 1, 'pt_0000000000000001', 1, 2, 'handed_off',
+                'enc-1', 'k', '{"language": "ar"}', 'upload', NULL, '{"r": 1}', '{"state": "completed"}', '{"t": 3}');
+            INSERT INTO visit_encounters VALUES ('vis_0000000000000001', 'enc-1');
+            INSERT INTO documents (visit_id, kind, sha256, body, approved_by, created_at)
+                VALUES ('vis_0000000000000001', 'transcript', 'h', 'b', 'dr-old', 1);
+            INSERT INTO auth_events (ts, doctor_id, event, method) VALUES (1, 1, 'signed_in', 'password');
+        """)
+        db.commit()
+        db.close()
+
+    def test_patients_and_the_link_are_removed_and_everything_else_is_kept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "app.db"
+            self.legacy_database(path)
+            store = Store(path)  # migrates
+            self.assertIsNone(store.one("SELECT name FROM sqlite_master WHERE name = 'patients'"))
+            self.assertNotIn("patient_id", [r["name"] for r in store.all("PRAGMA table_info(visits)")])
+            self.assertIsNone(store.one("SELECT name FROM sqlite_master WHERE name = 'idx_visits_patient'"))
+            row = store.one("SELECT * FROM visits WHERE id = 'vis_0000000000000001'")
+            self.assertEqual({k: row[k] for k in ("doctor_id", "phase", "encounter_id", "settings", "source_kind",
+                                                  "review", "orchestrator", "timing")},
+                             {"doctor_id": 1, "phase": "handed_off", "encounter_id": "enc-1",
+                              "settings": '{"language": "ar"}', "source_kind": "upload", "review": '{"r": 1}',
+                              "orchestrator": '{"state": "completed"}', "timing": '{"t": 3}'})
+            for table, n in (("doctors", 1), ("visit_encounters", 1), ("documents", 1), ("auth_events", 1)):
+                self.assertEqual(store.one(f"SELECT COUNT(*) AS n FROM {table}")["n"], n, table)
+            self.assertEqual(store.all("PRAGMA foreign_key_check"), [])
+            self.assertEqual(store.one("PRAGMA integrity_check")["integrity_check"], "ok")
+            self.assertNotIn(b"Zzsynthetic", path.read_bytes())  # not left in free pages (VACUUM)
+            backups = list(Path(tmp).glob("app.before_patient_removal-*.db"))
+            self.assertEqual(len(backups), 1)
+            self.assertIn(b"Zzsynthetic", backups[0].read_bytes())  # the backup is the way back
+            store.run("INSERT INTO visits (id, doctor_id, created_at, updated_at, phase, session_key, settings) "
+                      "VALUES ('vis_0000000000000002', 1, 3, 3, 'new', 'k2', '{}')")
+            Store(path)  # a second start changes nothing and takes no second backup
+            self.assertEqual(len(list(Path(tmp).glob("app.before_patient_removal-*.db"))), 1)
+            self.assertEqual(store.one("SELECT COUNT(*) AS n FROM visits")["n"], 2)
+
+    def test_a_failed_check_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "app.db"
+            self.legacy_database(path)
+            db = sqlite3.connect(path)
+            db.execute("INSERT INTO documents (visit_id, kind, sha256, body, approved_by, created_at) VALUES "
+                       "('vis_does_not_exist', 'note', 'h', 'b', 'x', 1)")  # a broken foreign key
+            db.commit()
+            db.close()
+            with self.assertRaises(sqlite3.DatabaseError):
+                Store(path)
+            db = sqlite3.connect(path)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM patients").fetchone()[0], 1)  # rolled back
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM visits").fetchone()[0], 1)
+            db.close()
 
 
 if __name__ == "__main__":

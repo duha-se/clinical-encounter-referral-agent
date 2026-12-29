@@ -6,7 +6,8 @@ core.orchestrator.Orchestrator (with the team's real documentation agent); every
 module only keeps each visit's state in the app database, so a visit survives a page reload or a server restart, and
 turns that state into JSON for the browser.
 
-Access: a visit belongs to the doctor who created it, for one of that doctor's patients. Every call checks it.
+Access: a visit belongs to the doctor who created it. Every call checks it. A visit has no patient identity: it is
+known by its random id (`encounter_label`: ENC-XXXX-XXXX-XXXX-XXXX). The name of an uploaded file is not kept.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ import importlib
 import importlib.util
 import io
 import json
+import re
 import os
 import secrets
 import sys
@@ -88,7 +90,7 @@ class Runtime:
     """In-memory state of one visit (rebuilt from the database when needed)."""
 
     def __init__(self, row: dict, ws: rf.ReviewWorkspace, enc: OrchEncounter | None):
-        self.id, self.doctor_id, self.patient_id = row["id"], row["doctor_id"], row["patient_id"]
+        self.id, self.doctor_id, self.created_at = row["id"], row["doctor_id"], row.get("created_at")
         self.ws, self.enc = ws, enc
         self.lock = threading.RLock()
         self.timing: dict = row.get("timing") or {}
@@ -120,19 +122,26 @@ class Visits:
         self._lock = threading.Lock()
 
     # ================================================================ access
-    def create(self, doctor: dict, patient_id: str, language: str) -> Runtime:
-        patient = self.store.one("SELECT * FROM patients WHERE id = ? AND doctor_id = ?", patient_id, doctor["id"])
-        if patient is None:
-            raise VisitError("not_found", 404)
+    def create(self, doctor: dict, language: str) -> Runtime:
+        """A new encounter, without patient identity. An untouched one of this doctor (no consent, nothing recorded)
+        is reused, so opening "New visit" repeatedly does not leave empty visits behind."""
         language = language if language in (*LANGS, "auto") else "auto"
+        idle = self.store.one("SELECT id FROM visits WHERE doctor_id = ? AND phase = 'new' AND encounter_id IS NULL "
+                              "AND source_kind IS NULL ORDER BY created_at DESC LIMIT 1", doctor["id"])
+        if idle:
+            rt = self.get(doctor, idle["id"])
+            if self.phase(rt) == "new" and rt.ws.encounter is None:
+                self.flow.update_settings(rt.ws, language=language)
+                self.save(rt)
+                return rt
         ws = rf.ReviewWorkspace()
         self.flow.update_settings(ws, language=language)
         visit_id = "vis_" + secrets.token_hex(8)
         now = time.time()
-        self.store.run("INSERT INTO visits (id, doctor_id, patient_id, created_at, updated_at, phase, session_key, "
-                       "settings) VALUES (?, ?, ?, ?, ?, 'new', ?, ?)", visit_id, doctor["id"], patient_id, now, now,
+        self.store.run("INSERT INTO visits (id, doctor_id, created_at, updated_at, phase, session_key, settings) "
+                       "VALUES (?, ?, ?, ?, 'new', ?, ?)", visit_id, doctor["id"], now, now,
                        ws.session_key, json.dumps(self._settings(ws)))
-        rt = Runtime({"id": visit_id, "doctor_id": doctor["id"], "patient_id": patient_id}, ws, None)
+        rt = Runtime({"id": visit_id, "doctor_id": doctor["id"], "created_at": now}, ws, None)
         with self._lock:
             self._live[visit_id] = rt
         return rt
@@ -237,7 +246,7 @@ class Visits:
         if rt.ws.source_kind not in ("microphone", "upload"):
             raise VisitError("action_refused")
         try:
-            self.flow.stage_bytes(rt.ws, data, (name or "")[:120] or None)
+            self.flow.stage_bytes(rt.ws, data, neutral_name(name))
         except consent.ConsentError as exc:
             raise VisitError(exc.code, 403) from exc
 
@@ -315,12 +324,18 @@ class Visits:
         if ws.session is None or ws.phase != "review":
             raise VisitError("read_only")
         sid, wid = str(body.get("segment_id") or ""), str(body.get("warning_id") or "")
-        if sid:
+        sids = [str(x) for x in (body.get("segment_ids") or [])]  # one paragraph of the conversation view
+        for one in ([sid] if sid else []) + sids:
             try:
-                ws.session.segment(sid)
+                ws.session.segment(one)
             except Exception as exc:
                 raise VisitError("action_refused", 422) from exc
-        if action == "save":
+        if action == "edit":  # autosave of the wording: never marks the segment reviewed
+            text = body.get("text")
+            if not isinstance(text, str) or len(text) > 4000 or not sid:
+                raise VisitError("action_refused", 422)
+            fb = f.save_text(ws, sid, text, actor)
+        elif action == "save":
             text = body.get("text")
             if not isinstance(text, str) or len(text) > 4000:
                 raise VisitError("action_refused", 422)
@@ -340,18 +355,31 @@ class Visits:
         elif action == "voice_role":
             fb = f.set_speaker_role(ws, str(body.get("cluster_id") or ""), str(body.get("role") or ""), actor)
         elif action == "segment_speaker":
-            fb = f.set_segment_speaker(ws, sid, str(body.get("role") or ""), actor)
+            role = str(body.get("role") or "")
+            spoken = [x for x in sids if ws.session.segment(x)["text"].strip()] if sids else [sid]
+            fb = None
+            for one in spoken:  # a paragraph: one decision and one audit record per segment, stop at the first refusal
+                fb = f.set_segment_speaker(ws, one, role, actor)
+                if fb:
+                    break
         else:
             raise VisitError("action_refused", 422)
         self.save(rt)
         return fb
 
-    def approve_transcript(self, rt: Runtime, doctor: dict, attested: bool) -> rf.Feedback:
-        """The clinician's approval of the reviewed transcript, then Orchestrator.start (the team hand-off)."""
+    def approve_transcript(self, rt: Runtime, doctor: dict, attested: bool, version: str | None = None) -> rf.Feedback:
+        """The clinician's approval of the whole reviewed conversation, then Orchestrator.start (the team hand-off).
+
+        The approval confirms every segment (confirm_all) and is refused while a required item or a speaker is
+        undecided. `version` is the transcript version the clinician's screen showed: if the transcript changed since
+        (an edit, a decision), the approval is refused and must be given again on the current text.
+        """
         ws = rt.ws
         if ws.phase != "review":  # already handed off, withdrawn, cancelled or not transcribed
             raise VisitError("read_only")
-        fb, result = self.flow.approve_and_hand_off(ws, attested, doctor["username"], False)
+        if version is not None and ws.session is not None and version != transcript_version(ws.session):
+            raise VisitError("transcript_changed", 409)
+        fb, result = self.flow.approve_and_hand_off(ws, attested, doctor["username"], False, confirm_all=True)
         if result is not None and result.ok:
             rt.enc = result.encounter
             self._document(rt, "transcript", rt.enc.transcript, doctor)
@@ -405,11 +433,10 @@ class Visits:
         tr = Translator(lang if lang in LANGS else "en")
         ws = rt.ws
         phase = self.phase(rt)
-        patient = self.store.one("SELECT id, full_name, file_number, birth_year, sex, language FROM patients "
-                                 "WHERE id = ?", rt.patient_id)
         record = consent.read(ws.encounter) if ws.encounter is not None else None
         out: dict[str, Any] = {
-            "id": rt.id, "phase": phase, "patient": patient, "settings": self._settings(ws),
+            "id": rt.id, "label": encounter_label(rt.id), "created_at": rt.created_at, "phase": phase,
+            "settings": self._settings(ws),
             "source": ws.source_kind,
             "consent": {"status": (record or {}).get("status"), "source": (record or {}).get("recording_source"),
                         "valid": ws.encounter is not None and self.flow.consent_problem(ws) is None},
@@ -428,7 +455,7 @@ class Visits:
             out["notes"] = [tr.t(f"review.note.{n}") for n in ws.notes if tr.has(f"review.note.{n}")]
             if ws.phase == "review":
                 out["blockers"] = [{"code": c, "text": tr.t(f"review.block.{c}", **p)} for c, p in
-                                   self.flow.blockers(ws, actor, False)]
+                                   self.flow.blockers(ws, actor, False, confirm_all=True)]
         if rt.enc is not None:
             out["encounter"] = {"state": rt.enc.state.value, "note": rt.enc.note, "referral": rt.enc.referral,
                                 "segments": rt.enc.transcript["segments"] if rt.enc.transcript else []}
@@ -489,7 +516,7 @@ class Visits:
                              "pending": sum(1 for x in own if x["speaker"]["status"] == "proposed"),
                              "sample_segment": sample["id"] if sample else None})
         d = speakers.get("diarization") or {}
-        return {"segments": segs, "summary": rf.summary(s), "approved": s.is_approved,
+        return {"segments": segs, "summary": rf.summary(s), "approved": s.is_approved, "version": transcript_version(s),
                 "language": s.transcript.get("language", {}).get("code"),
                 "speakers": {"status": d.get("status"), "roles": (speakers.get("roles") or {}).get("status"),
                              "close_voices": bool((d.get("close_voices") or {}).get("accepted")),
@@ -498,8 +525,27 @@ class Visits:
     def summary_row(self, row: dict) -> dict:
         orch = json.loads(row["orchestrator"]) if row.get("orchestrator") else None
         phase = orch["state"] if orch and row["phase"] == "handed_off" else row["phase"]
-        return {"id": row["id"], "patient_id": row["patient_id"], "created_at": row["created_at"],
+        return {"id": row["id"], "label": encounter_label(row["id"]), "created_at": row["created_at"],
                 "updated_at": row["updated_at"], "phase": phase, "source": row.get("source_kind")}
+
+
+def encounter_label(visit_id: str) -> str:
+    """The encounter id shown to doctors: from the random visit id only (vis_1a2b3c4d5e6f7a8b -> ENC-1A2B-3C4D-...)."""
+    h = visit_id.split("_", 1)[-1].upper()
+    return "ENC-" + "-".join(h[i:i + 4] for i in range(0, len(h), 4))
+
+
+def neutral_name(name: str | None) -> str | None:
+    """A browser file name can contain a patient's name. Only its extension is kept (it helps to name the format;
+    the format itself is detected from the content): "Ahmad visit.m4a" -> "recording.m4a"."""
+    ext = Path(name or "").suffix.lower()
+    return f"recording{ext}" if re.fullmatch(r"\.[a-z0-9]{1,5}", ext) else "recording"
+
+
+def transcript_version(session: Any) -> str:
+    """Changes with every edit and decision on the transcript (text, speakers, warnings, review marks)."""
+    return hashlib.sha256(json.dumps(session.transcript["segments"], sort_keys=True, ensure_ascii=False,
+                                     default=str).encode()).hexdigest()[:16]
 
 
 def feedback_json(fb: rf.Feedback | None, lang: str) -> dict | None:

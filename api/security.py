@@ -12,7 +12,12 @@
   from the account page, re-entering the password. An UNVERIFIED account with that email (nobody ever proved they
   own the address, perhaps someone else registered it first) is claimed by the Google-verified owner: its password
   is removed and its sessions and links end, so the earlier registrant can not get in.
-* Signing in never grants clinical access: `clinician_approved` is set only by an administrator (api/admin.py).
+* Clinical access (who may see encounters and their recordings) follows the server's access policy, `approval_required`:
+  - required (any real deployment): signing in never grants it; `clinician_approved` is set only by an administrator
+    (api/admin.py). This is mandatory for every address that is not this computer (api/main.py enforces it).
+  - not required (the academic / testing version on localhost): a VERIFIED account has it - after the emailed link
+    is opened, or because Google verified the address. Unverified accounts can not sign in at all, so they never do.
+  It is computed when an account is read, so no stored approval is changed when the policy changes.
 * Sessions: a random 32-byte token in an HttpOnly, SameSite=Strict cookie; only its SHA-256 is stored, so a copy of
   the database does not sign anyone in. 12-hour lifetime.
 * Cross-site requests: every request that changes something must carry the session's CSRF token in the
@@ -122,8 +127,9 @@ class Limiter:
 
 
 class Accounts:
-    def __init__(self, store: Store) -> None:
+    def __init__(self, store: Store, approval_required: bool = True) -> None:
         self.store = store
+        self.approval_required = approval_required
         self._failures = Limiter(20, 600)        # wrong passwords per client
         self.mail_per_address = Limiter(3, 900)  # verification / reset emails per address
         self.mail_per_client = Limiter(10, 900)  # and per client
@@ -135,11 +141,15 @@ class Accounts:
             raise AuthError("not_signed_in")
         return self.public(row)
 
-    @staticmethod
-    def public(row: dict) -> dict:
+    def clinical_access(self, row: dict) -> bool:
+        if self.approval_required:
+            return bool(row.get("clinician_approved"))
+        return bool(row.get("email_verified_at"))
+
+    def public(self, row: dict) -> dict:
         return {"id": row["id"], "username": row["username"], "display_name": row["display_name"],
                 "email": row.get("email"), "email_verified": bool(row.get("email_verified_at")),
-                "clinician_approved": bool(row.get("clinician_approved")), "google_linked": bool(row.get("google_sub")),
+                "clinician_approved": self.clinical_access(row), "google_linked": bool(row.get("google_sub")),
                 "has_password": bool(row.get("password_hash"))}
 
     def by_email(self, email: str) -> dict | None:

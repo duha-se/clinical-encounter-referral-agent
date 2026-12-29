@@ -18,7 +18,7 @@ export function VisitsScreen() {
   }, [errorText])
   return (
     <>
-      <PageTitle title={t('recentVisits')} note={t('visitsNote')} />
+      <PageTitle title={t('previousVisits')} note={t('visitsNote')} />
       <Card>
         {error ? <Alert tone="error">{error}</Alert> : visits === null ? <Spinner label={t('loading')} /> : visits.length === 0 ? (
           <p className="py-6 text-center text-muted">{t('noVisits')}</p>
@@ -28,8 +28,11 @@ export function VisitsScreen() {
               <li key={v.id}>
                 <button type="button" onClick={() => go({ name: 'visit', id: v.id })} className="flex w-full flex-wrap items-center justify-between gap-2 p-3 text-start hover:bg-ivory">
                   <span>
-                    <span dir="auto" className="block font-semibold">{v.patient_name}</span>
-                    <span className="text-sm text-muted">{dateTime(locale, v.updated_at)} · <bdi dir="ltr">{v.file_number}</bdi></span>
+                    <bdi dir="ltr" className="block font-mono font-semibold" data-testid="encounter-id">{v.label}</bdi>
+                    <span className="text-sm text-muted">
+                      {dateTime(locale, v.created_at)}
+                      {v.source && <> · {t(v.source === 'microphone' ? 'sourceMicrophone' : v.source === 'upload' ? 'sourceUpload' : 'sourceDemo')}</>}
+                    </span>
                   </span>
                   <PhaseBadge phase={v.phase} />
                 </button>

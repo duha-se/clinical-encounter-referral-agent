@@ -439,21 +439,28 @@ class ReviewFlow:
             return Feedback("error", "audit_failed")
         return None
 
-    def save_and_next(self, ws: ReviewWorkspace, segment_id: str, text: str, verified: bool,
-                      actor: str) -> Feedback:
+    def save_text(self, ws: ReviewWorkspace, segment_id: str, text: str, actor: str) -> Feedback | None:
+        """Store an edit of the wording only. It never marks the segment reviewed (an edit re-opens a reviewed one)."""
         s = ws.session
         seg = s.segment(segment_id)
         new_text = " ".join((text or "").split())
         if not new_text and seg["text"]:  # a segment marked as not speech is empty on purpose
             return Feedback("error", "empty_text")
-        if new_text != seg["text"]:
-            fb = self._act(ws, actor, "transcript_segment_edited",
-                           lambda: s.edit_segment(segment_id, new_text, actor),
-                           lambda: {"segment_id": segment_id, "corrected": seg["corrected"],
-                                    "text_sha256": _sha(seg["text"]),
-                                    "reopened": len(open_required(seg)), **s.last_changes}, segment_id)
-            if fb:
-                return fb
+        if new_text == seg["text"]:
+            return None
+        return self._act(ws, actor, "transcript_segment_edited",
+                         lambda: s.edit_segment(segment_id, new_text, actor),
+                         lambda: {"segment_id": segment_id, "corrected": seg["corrected"],
+                                  "text_sha256": _sha(seg["text"]),
+                                  "reopened": len(open_required(seg)), **s.last_changes}, segment_id)
+
+    def save_and_next(self, ws: ReviewWorkspace, segment_id: str, text: str, verified: bool,
+                      actor: str) -> Feedback:
+        s = ws.session
+        seg = s.segment(segment_id)
+        fb = self.save_text(ws, segment_id, text, actor)
+        if fb:
+            return fb
         if open_required(seg):
             return Feedback("warning", "resolve_warnings", {"n": len(open_required(seg))})
         if not verified:
@@ -573,8 +580,13 @@ class ReviewFlow:
                          lambda: {"segment_id": segment_id, **s.last_changes}, segment_id)
 
     # ---------------------------------------------------------------- approval and hand-off
-    def blockers(self, ws: ReviewWorkspace, actor: str, draft_pending: bool) -> list[tuple[str, dict]]:
-        """Localizable reasons why approval is not possible yet (empty list = ready)."""
+    def blockers(self, ws: ReviewWorkspace, actor: str, draft_pending: bool,
+                 confirm_all: bool = False) -> list[tuple[str, dict]]:
+        """Localizable reasons why approval is not possible yet (empty list = ready).
+
+        confirm_all: the approval itself is the clinician's confirmation of every segment (the conversation view), so
+        unreviewed segments are not a blocker; open required items and unverified speakers still are.
+        """
         out: list[tuple[str, dict]] = []
         if ws.session is None or not any(x["text"].strip() for x in ws.session.segments):
             return [("no_transcript", {})]
@@ -583,7 +595,7 @@ class ReviewFlow:
         info = summary(ws.session)
         if not REVIEWER_ID_RE.match(actor or ""):
             out.append(("reviewer_invalid", {}))
-        if info["reviewed"] < info["total"]:
+        if info["reviewed"] < info["total"] and not confirm_all:
             out.append(("unreviewed", {"n": info["total"] - info["reviewed"]}))
         if info["open_required"]:
             out.append(("open_required", {"n": info["open_required"]}))
@@ -595,29 +607,44 @@ class ReviewFlow:
         return out
 
     def approve_and_hand_off(self, ws: ReviewWorkspace, attested: bool, actor: str,
-                             draft_pending: bool) -> tuple[Feedback, Any]:
-        """Explicit clinician approval, export, then Orchestrator.start. Returns (feedback, StepResult|None)."""
+                             draft_pending: bool, confirm_all: bool = False) -> tuple[Feedback, Any]:
+        """Explicit clinician approval, export, then Orchestrator.start. Returns (feedback, StepResult|None).
+
+        confirm_all (the React conversation view): the attested approval is also the confirmation of every segment
+        not confirmed one by one. It happens only here, in the same snapshot as the approval, after every required
+        item and speaker was decided; if anything fails, no segment stays marked. The approval's audit record says how
+        many segments were confirmed this way. Nothing records that the audio was played.
+        """
         s = ws.session
         if s is None:
             return Feedback("error", "no_transcript"), None
         if (problem := self.consent_problem(ws)):
             return Feedback("error", problem), None
+        confirmed_now = 0
         if not s.is_approved:
-            if self.blockers(ws, actor, draft_pending):
+            if self.blockers(ws, actor, draft_pending, confirm_all):
                 return Feedback("warning", "approval_blocked"), None
             if not attested:
                 return Feedback("warning", "attest_required"), None
+            if not REVIEWER_ID_RE.match(actor or ""):
+                return Feedback("error", "reviewer_invalid"), None
             snapshot = copy.deepcopy(s.transcript)
             try:
+                if confirm_all:
+                    for seg in s.segments:
+                        if seg["review"]["status"] != "reviewed":
+                            s.mark_segment_reviewed(seg["id"], actor, note="confirmed by the approval of the whole conversation")
+                            confirmed_now += 1
                 approve(s, actor, attestation_confirmed=True)  # re-checks every rule in Python
-            except ApprovalError:
+            except ReviewError:
                 s.transcript = snapshot
                 return Feedback("warning", "approval_blocked"), None
             info = summary(s)
             try:
                 self._record(ws, "review", "transcript_review_approved", actor, {
                     "segments": info["total"], "corrected": info["corrected"], "resolved_warnings": info["resolved"],
-                    "transcript_sha256": _sha_doc(s.transcript)})
+                    "transcript_sha256": _sha_doc(s.transcript),
+                    **({"confirmed_by_approval": confirmed_now} if confirm_all else {})})
             except Exception:
                 s.transcript = snapshot
                 return Feedback("error", "audit_failed"), None

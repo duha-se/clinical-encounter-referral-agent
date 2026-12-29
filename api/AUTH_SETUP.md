@@ -9,8 +9,19 @@ Rafiq has two ways to sign in, both leading to the same doctor account:
    (`api/google.py`). Only the scopes `openid email profile` are requested. Rafiq never asks for Gmail, Drive or any
    other Google data.
 
-**Signing in never grants clinical access.** A new account sees a "waiting for clinical access" page until an
-administrator grants it on the server:
+**Clinical access** (seeing patients and visits) depends on where Rafiq runs:
+
+| Where | Policy | A new account |
+|---|---|---|
+| **Academic / testing version**: `RAFIQ_PUBLIC_URL` is `localhost` or `127.0.0.1` | approval not required (default) | opens the app as soon as its email is confirmed by the emailed link, or verified by Google. No waiting page. |
+| **Any other address** (a real clinical deployment) | approval **always required** | sees "waiting for clinical access" until an administrator grants it (below). `RAFIQ_CLINICAL_APPROVAL=off` is refused at start-up. |
+
+`RAFIQ_CLINICAL_APPROVAL=required` turns approval on for the local version too (to test that path). In both modes an
+account must be verified before it can sign in at all. Consent, transcript review, the doctor's approval of the
+documentation and the audit log apply in both. The policy is evaluated when an account is read, so switching it
+changes no stored data: stored approvals keep their meaning for a deployment with required approval.
+
+Granting access where approval is required:
 
 ```bash
 RAFIQ_APP_DB="$PWD/data/encounters/rafiq_app.db" .venv/bin/python -m api.admin list
@@ -18,7 +29,7 @@ RAFIQ_APP_DB="$PWD/data/encounters/rafiq_app.db" .venv/bin/python -m api.admin a
 RAFIQ_APP_DB="$PWD/data/encounters/rafiq_app.db" .venv/bin/python -m api.admin revoke  doctor@example.org
 ```
 
-**Accounts from before email sign-in** (username only) keep their patients, visits, documents and clinical access,
+**Accounts from before email sign-in** (username only) keep their visits, documents and clinical access,
 but have no email address yet. Give them one, after which the doctor signs in, chooses "send the confirmation email
 again", and opens the link:
 
@@ -133,8 +144,9 @@ your client:
 
 1. Put the variables above in your secrets file and `source` it.
 2. Start the server, open `RAFIQ_PUBLIC_URL`, and choose "Continue with Google" with a test-user account.
-3. Expected: Google's consent screen lists only name, email and profile picture. Back in Rafiq, a new account shows
-   "waiting for clinical access". `python -m api.admin approve <email>` then opens the app.
+3. Expected: Google's consent screen lists only name, email and profile picture. Back in Rafiq, a new account
+   opens the app at once on localhost ("Your Rafiq account was created with Google"). Where approval is required it
+   shows "waiting for clinical access" until `python -m api.admin approve <email>`.
 
 ## Account security, in short
 

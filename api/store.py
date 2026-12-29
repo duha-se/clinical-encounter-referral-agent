@@ -1,20 +1,28 @@
-"""Application database (SQLite): doctors, sign-in sessions, patients, visits and approved documents.
+"""Application database (SQLite): doctors, sign-in sessions, encounters (visits) and approved documents.
 
 Accounts (since the email/Google sign-in): `doctors` gained email, email_verified_at, google_sub,
 clinician_approved and password_changed_at. The migration only adds columns and tables; it never deletes or rewrites
-an account, patient, visit or document. Accounts that existed before it keep the clinical access they already had
+an account, visit or document. Accounts that existed before it keep the clinical access they already had
 (clinician_approved = 1); every account created after it starts without clinical access until an administrator
 grants it (api/admin.py). password_hash is '' for an account that has no Rafiq password (Google only).
 
 The clinical audit trail stays in core.audit_log (append-only, hash-chained); this database holds what the app needs
 to find things again. Every statement uses bound parameters. The file lives under data/encounters/ (ignored by git)
-unless RAFIQ_APP_DB says otherwise. Patient names are stored here and nowhere else in the app's own records; the audit
+unless RAFIQ_APP_DB says otherwise. No patient identity is stored (see below); the audit
 log only ever receives ids, counts and hashes.
+
+Encounters without patient identity (since "New visit"): a visit is identified only by its random id (shown as an
+encounter id such as ENC-1A2B-3C4D-5E6F-7A8B). No patient name, record number, birth year, sex or contact detail is
+asked for or stored, and there is no patient table: older databases lose the legacy `patients` table and the
+`visits.patient_id` column in one checked transaction, after a backup copy (_remove_patient_identity).
+Note: the recordings and transcripts themselves can still contain identifying speech; this is not anonymisation.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import sqlite3
 import threading
 import time
@@ -42,21 +50,9 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at  REAL NOT NULL,
     expires_at  REAL NOT NULL
 );
-CREATE TABLE IF NOT EXISTS patients (
-    id          TEXT PRIMARY KEY,
-    doctor_id   INTEGER NOT NULL REFERENCES doctors(id),
-    full_name   TEXT NOT NULL,
-    file_number TEXT NOT NULL,
-    birth_year  INTEGER,
-    sex         TEXT,
-    language    TEXT NOT NULL,
-    created_at  REAL NOT NULL,
-    UNIQUE (doctor_id, file_number)
-);
 CREATE TABLE IF NOT EXISTS visits (
     id            TEXT PRIMARY KEY,
     doctor_id     INTEGER NOT NULL REFERENCES doctors(id),
-    patient_id    TEXT NOT NULL REFERENCES patients(id),
     created_at    REAL NOT NULL,
     updated_at    REAL NOT NULL,
     phase         TEXT NOT NULL,
@@ -69,7 +65,7 @@ CREATE TABLE IF NOT EXISTS visits (
     orchestrator  TEXT,
     timing        TEXT
 );
-CREATE INDEX IF NOT EXISTS idx_visits_patient ON visits (patient_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_visits_created ON visits (doctor_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_visits_doctor ON visits (doctor_id, updated_at);
 CREATE TABLE IF NOT EXISTS visit_encounters (  -- every attempt of a visit (a new consent starts a new encounter)
     visit_id     TEXT NOT NULL REFERENCES visits(id),
@@ -132,6 +128,56 @@ _DOCTOR_COLUMNS = (
 )
 
 
+_VISITS_COLUMNS = ("id, doctor_id, created_at, updated_at, phase, encounter_id, session_key, settings, source_kind, "
+                   "error, review, orchestrator, timing")
+_KEPT_TABLES = ("doctors", "sessions", "visits", "visit_encounters", "documents", "auth_tokens", "oauth_states",
+                "auth_events")
+
+
+def _remove_patient_identity(path: Path) -> None:
+    """Databases from before encounters without patients still have a `patients` table and `visits.patient_id`.
+    Both are removed in ONE transaction: a backup copy of the file is taken first, every visit row is copied into a
+    rebuilt table without the column, the row count of every other table is compared before and after, and the
+    foreign-key and integrity checks must pass before commit; otherwise nothing changes."""
+    if not path.exists():
+        return
+    db = sqlite3.connect(path, isolation_level=None)
+    try:
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        has_column = "visits" in tables and any(r[1] == "patient_id" for r in db.execute("PRAGMA table_info(visits)"))
+        if "patients" not in tables and not has_column:
+            return
+        backup = path.with_name(f"{path.stem}.before_patient_removal-{time.strftime('%Y%m%d-%H%M%S')}.db")
+        shutil.copy2(path, backup)
+        os.chmod(backup, 0o600)
+        count = lambda t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]  # noqa: E731 - names from a fixed list
+        before = {t: count(t) for t in _KEPT_TABLES if t in tables}
+        db.execute("PRAGMA foreign_keys = OFF")
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            if has_column:
+                ddl = re.search(r"CREATE TABLE IF NOT EXISTS visits \((.*?)\n\);", _DDL, re.S).group(1)
+                db.execute(f"CREATE TABLE visits_migrated ({ddl})")
+                db.execute(f"INSERT INTO visits_migrated ({_VISITS_COLUMNS}) SELECT {_VISITS_COLUMNS} FROM visits")
+                db.execute("DROP TABLE visits")  # its indexes go with it; _DDL creates the current ones
+                db.execute("ALTER TABLE visits_migrated RENAME TO visits")
+            db.execute("DROP TABLE IF EXISTS patients")
+            after = {t: count(t) for t in before}
+            if after != before:
+                raise sqlite3.DatabaseError(f"row counts changed: {before} -> {after}")
+            if db.execute("PRAGMA foreign_key_check").fetchall():
+                raise sqlite3.DatabaseError("foreign keys broken")
+            if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise sqlite3.DatabaseError("integrity check failed")
+            db.execute("COMMIT")
+        except Exception:
+            db.execute("ROLLBACK")
+            raise
+        db.execute("VACUUM")  # the removed rows do not linger in free pages of the file
+    finally:
+        db.close()
+
+
 def _migrate(db: sqlite3.Connection) -> None:
     have = {r[1] for r in db.execute("PRAGMA table_info(doctors)")}
     missing = [(n, t) for n, t in _DOCTOR_COLUMNS if n not in have]
@@ -151,6 +197,7 @@ class Store:
         self.path = Path(path or os.environ.get("RAFIQ_APP_DB") or DEFAULT_DB)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        _remove_patient_identity(self.path)
         with self._connect() as db:
             db.executescript(_DDL)
             _migrate(db)

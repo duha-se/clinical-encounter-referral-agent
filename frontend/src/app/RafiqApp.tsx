@@ -1,18 +1,17 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { I18nProvider, useI18n } from '../i18n/I18nProvider'
 import type { Lang } from '../i18n/translations'
 import { setApiLang } from './api/client'
 import { AuthProvider, useAuth } from './auth'
-import { go, useRoute } from './router'
+import { go, scrub, useRoute } from './router'
 import { AuditScreen } from './screens/AuditScreen'
 import { AccountScreen, PendingScreen } from './screens/AccountScreen'
 import { AuthScreen, ResetScreen, VerifyScreen } from './screens/AuthScreen'
-import { PatientScreen } from './screens/PatientScreen'
-import { PatientsScreen } from './screens/PatientsScreen'
+import { NewVisitScreen } from './screens/NewVisitScreen'
 import { VisitsScreen } from './screens/VisitsScreen'
 import { Frame } from './shell'
 import { useText } from './text'
-import { Spinner } from './ui'
+import { Alert, Spinner } from './ui'
 import { VisitScreen } from './visit/VisitScreen'
 
 const STORED = 'rafiq.lang'
@@ -36,18 +35,19 @@ function Screens() {
   const { doctor, checking } = useAuth()
   const { t } = useText()
   const route = useRoute()
+  const [created] = useState(() => route.name === 'new' && route.google === 'created')
   if (checking) return <Spinner label={t('loading')} />
   // one-time email links work signed in or not (they need no session)
   if (route.name === 'verify') return <VerifyScreen token={route.token} />
   if (route.name === 'reset') return <ResetScreen token={route.token} />
   if (!doctor) return <AuthScreen route={route} />
-  if (!doctor.clinician_approved) return <PendingScreen created={route.name === 'patients' && route.google === 'created'} />
+  if (!doctor.clinician_approved) return <PendingScreen created={route.name === 'new' && route.google === 'created'} />
   if (route.name === 'signin' || route.name === 'register' || route.name === 'forgot') return <Redirect />
   return (
     <Frame route={route}>
       {route.name === 'account' && <AccountScreen google={route.google} />}
-      {route.name === 'patients' && <PatientsScreen />}
-      {route.name === 'patient' && <PatientScreen key={route.id} id={route.id} />}
+      {created && <CreatedNotice />}
+      {route.name === 'new' && <NewVisitScreen />}
       {route.name === 'visits' && <VisitsScreen />}
       {route.name === 'visit' && <VisitScreen key={route.id} id={route.id} />}
       {route.name === 'audit' && <AuditScreen visit={route.visit} />}
@@ -55,8 +55,15 @@ function Screens() {
   )
 }
 
+/** After an account was created with Google and could open the app at once (local academic version). */
+function CreatedNotice() {
+  const { t } = useText()
+  useEffect(() => { if (window.location.hash.includes('google=')) scrub({ name: 'new' }) }, [])
+  return <Alert tone="success">{t('ok_created')}</Alert>
+}
+
 function Redirect() {
-  useEffect(() => { go({ name: 'patients' }) }, [])
+  useEffect(() => { go({ name: 'new' }) }, [])
   return null
 }
 

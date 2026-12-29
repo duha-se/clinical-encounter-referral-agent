@@ -24,7 +24,8 @@ function Row({ label, ok, children }: { label: string; ok: boolean; children: Re
 
 function Details() {
   const { t } = useText()
-  const { doctor } = useAuth()
+  const { doctor, config } = useAuth()
+  const automatic = config?.clinical_approval_required === false
   if (!doctor) return null
   return (
     <div>
@@ -32,7 +33,9 @@ function Details() {
       <Row label={t('email')} ok={doctor.email_verified}>
         <bdi dir="ltr">{doctor.email}</bdi> · <span className="font-normal">{t(doctor.email_verified ? 'emailVerified' : 'emailUnverified')}</span>
       </Row>
-      <Row label={t('clinicalAccess')} ok={doctor.clinician_approved}>{t(doctor.clinician_approved ? 'accessGranted' : 'accessPending')}</Row>
+      <Row label={t('clinicalAccess')} ok={doctor.clinician_approved}>
+        <span data-testid="access-status">{t(!doctor.clinician_approved ? 'accessPending' : automatic ? 'accessAutomatic' : 'accessGranted')}</span>
+      </Row>
       <Row label={t('clinicianId')} ok><bdi dir="ltr" data-testid="clinician-id">{doctor.username}</bdi></Row>
     </div>
   )
@@ -77,7 +80,7 @@ export function PendingScreen({ created = false }: { created?: boolean }) {
   const { refresh, signOut } = useAuth()
   const [busy, setBusy] = useState(false)
   const [wasCreated] = useState(created)
-  useEffect(() => { if (created) scrub({ name: 'patients' }) }, [created])
+  useEffect(() => { if (created) scrub({ name: 'new' }) }, [created])
   return (
     <AuthLayout>
       <div className="space-y-4" data-testid="pending">

@@ -3,8 +3,7 @@ import { useEffect, useState } from 'react'
 /** Hash routes, so reload and Back work without a router dependency and without server routes. Links from emails
  * carry their one-time token in the hash: it never reaches a server log or a Referer header. */
 export type Route =
-  | { name: 'patients'; google?: string }
-  | { name: 'patient'; id: string }
+  | { name: 'new'; google?: string }
   | { name: 'visits' }
   | { name: 'visit'; id: string }
   | { name: 'audit'; visit?: string }
@@ -24,7 +23,6 @@ export function parse(hash: string): Route {
   const [a, b] = path.split('/')
   const g = new URLSearchParams(query).get('google') ?? undefined
   const google = g && CODE.test(g) ? g : undefined
-  if (a === 'patients' && b && ID.test(b)) return { name: 'patient', id: b }
   if (a === 'visits' && b && ID.test(b)) return { name: 'visit', id: b }
   if (a === 'visits') return { name: 'visits' }
   if (a === 'audit') return { name: 'audit', visit: b && ID.test(b) ? b : undefined }
@@ -34,12 +32,11 @@ export function parse(hash: string): Route {
   if (a === 'forgot') return { name: 'forgot' }
   if (a === 'verify' && b && TOKEN.test(b)) return { name: 'verify', token: b }
   if (a === 'reset' && b && TOKEN.test(b)) return { name: 'reset', token: b }
-  return { name: 'patients', google }
+  return { name: 'new', google }  // also old #/patients links: a visit no longer starts from a patient
 }
 
 export function href(r: Route): string {
   switch (r.name) {
-    case 'patient': return `#/patients/${r.id}`
     case 'visit': return `#/visits/${r.id}`
     case 'visits': return '#/visits'
     case 'audit': return r.visit ? `#/audit/${r.visit}` : '#/audit'
@@ -48,7 +45,7 @@ export function href(r: Route): string {
     case 'register': return '#/register'
     case 'forgot': return '#/forgot'
     case 'verify': case 'reset': return '#/signin'
-    default: return '#/patients'
+    default: return '#/new'
   }
 }
 

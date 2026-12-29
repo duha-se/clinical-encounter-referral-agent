@@ -7,7 +7,7 @@ import { go } from '../router'
 import { PhaseBadge } from '../screens/phase'
 import { PageTitle } from '../shell'
 import { useText, type TextKey } from '../text'
-import { Alert, Spinner } from '../ui'
+import { Alert, dateTime, Spinner } from '../ui'
 import { DocumentationPanel } from './DocumentationPanel'
 import { IntakePanel, ProcessingPanel, StoppedPanel } from './IntakePanel'
 import { ReferralPanel } from './ReferralPanel'
@@ -33,7 +33,8 @@ export interface VisitApi {
   visit: Visit
   busy: boolean
   message: Message
-  run: (method: string, path: string, body?: unknown, raw?: { data: Blob; name?: string }) => Promise<VisitAnswer | null>
+  /** quiet: an autosave. No busy state and no success message; a refusal or an error is still shown. */
+  run: (method: string, path: string, body?: unknown, raw?: { data: Blob; name?: string }, quiet?: boolean) => Promise<VisitAnswer | null>
   say: (m: Message) => void
 }
 
@@ -61,21 +62,23 @@ export function VisitScreen({ id }: { id: string }) {
     return () => window.clearTimeout(timer.current)
   }, [visit, load])
 
-  const run: VisitApi['run'] = useCallback(async (method, path, body, raw) => {
-    setBusy(true)
-    say(null)
+  const run: VisitApi['run'] = useCallback(async (method, path, body, raw, quiet = false) => {
+    if (!quiet) {
+      setBusy(true)
+      say(null)
+    }
     try {
       const r = await api<VisitAnswer>(method, `/visits/${id}${path}`, body, raw)
       setVisit(r.visit)
       if (r.feedback && r.feedback.level !== 'success') say({ tone: r.feedback.level, text: r.feedback.text })
-      else if (r.feedback) say({ tone: 'success', text: r.feedback.text })
+      else if (r.feedback && !quiet) say({ tone: 'success', text: r.feedback.text })
       if (r.ok === false) say({ tone: 'error', text: t('err_generic'), detail: r.reasons })
       return r
     } catch (e) {
       say({ tone: 'error', text: errorText(e instanceof ApiError ? e.code : 'generic') })
       return null
     } finally {
-      setBusy(false)
+      if (!quiet) setBusy(false)
     }
   }, [id, t, errorText])
 
@@ -89,7 +92,7 @@ export function VisitScreen({ id }: { id: string }) {
 
   return (
     <>
-      <PageTitle title={visit.patient.full_name} note={`${t('fileNumber')}: ${visit.patient.file_number}`}>
+      <PageTitle title={`${t('encounter')} ${visit.label}`} note={`${dateTime(locale, visit.created_at)} · ${t('noPatientIdentity')}`}>
         <div className="flex flex-wrap items-center gap-2">
           <PhaseBadge phase={visit.phase} />
           <button type="button" onClick={() => go({ name: 'audit', visit: visit.id })} className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-semibold underline underline-offset-4">
