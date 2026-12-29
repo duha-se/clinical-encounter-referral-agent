@@ -1,6 +1,7 @@
 import { useI18n } from '../../i18n/I18nProvider'
 
-export function Logo() {
+/** compact: the mark only (the collapsed sidebar); the name stays for screen readers. */
+export function Logo({ compact = false }: { compact?: boolean }) {
   const { t, lang } = useI18n()
   return (
     <div className="flex items-center gap-3">
@@ -12,7 +13,7 @@ export function Logo() {
         <circle cx="14" cy="6" r="5" fill="currentColor" />
         <circle cx="34" cy="6" r="5" fill="var(--color-sage)" />
       </svg>
-      <span className={`text-3xl font-bold ${lang === 'ar' ? 'font-ruqaa' : 'font-wordmark'}`}>{t('appName')}</span>
+      <span className={`${compact ? 'md:sr-only' : ''} text-3xl font-bold ${lang === 'ar' ? 'font-ruqaa' : 'font-wordmark'}`}>{t('appName')}</span>
     </div>
   )
 }
