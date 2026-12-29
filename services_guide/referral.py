@@ -42,7 +42,7 @@ from services_guide import moh_catalog, referral_agent
 from services_guide.referral_agent import select_referral, suggest_referrals
 from services_guide.search_tool import default_catalog, select_service
 
-__all__ = ["build_referral", "ReferralRefusal", "ServiceNotResolved", "ReferralInputError",
+__all__ = ["build_referral", "service_id_for_code", "ReferralRefusal", "ServiceNotResolved", "ReferralInputError",
            "ReferralBuildError", "SCHEMA_VERSION"]
 
 SCHEMA_VERSION = "1.2"
@@ -171,6 +171,17 @@ def _listed(codes: list[dict[str, Any]]) -> "moh_catalog.MohService | None":
     code = next((c["code"] for c in codes if c["authority"] == "moh"), None)
     table = moh_catalog.available_table()
     return table.get(code) if table and code else None
+
+
+def service_id_for_code(code: str) -> str | None:
+    """The service a doctor means by a MoH code: a curated one under its own id and rules, otherwise the price list's.
+    ``None`` for a code that is in neither."""
+    for service in default_catalog().services:
+        if any(c["authority"] == "MOH" and c["code"] == code for c in service.codes):
+            return service.service_id
+    table = moh_catalog.available_table()
+    listed = table.get(code) if table else None
+    return listed.service_id if listed else None
 
 
 def referral_extras(referral: dict[str, Any]) -> dict[str, Any]:

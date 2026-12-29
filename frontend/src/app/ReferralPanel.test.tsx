@@ -7,6 +7,7 @@ import { RafiqApp } from './RafiqApp'
 import { text } from './text'
 
 const calls: string[] = []
+const sent: unknown[] = []
 const excluded = { id: 'moh_00003', name_ar: 'خدمة ثالثة', name_en: 'Third service', name_he: 'שירות שלישי', name_ar_source: 'machine_unreviewed' }
 const service = (id: string, code: string, source = 'machine_unreviewed') => ({ id, code, name_ar: `خدمة ${code}`, name_en: `Service ${code}`, name_he: `שירות ${code}`, name_ar_source: source })
 const curated = service('svc_one', '00001', 'team_manual')
@@ -16,19 +17,27 @@ const visit = { id: 'vis_0123456789abcdef', label: 'ENC-0123-4567-89AB-CDEF', cr
   source: null, consent: { status: null, source: null, valid: false }, staged: false, error: null, error_text: null, timing: {}, referral_module: false,
   encounter: { state: 'note_approved', note: null, referral: null, segments: [] } }
 
-function serve(results: object[], status = 'found', left: object[] = []) {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+function serve(results: object[], status = 'found', left: object[] = [], referral: object | null = null) {
+  let shown: object = referral === null ? visit : { ...visit, referral_module: true }
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     calls.push(url)
+    if (url.endsWith('/referral') && init.method === 'POST') {
+      sent.push(JSON.parse(String(init.body)))
+      shown = { ...visit, referral_module: true, phase: 'referral_ready', encounter: { ...visit.encounter, state: 'referral_ready', referral } }
+    }
     const path = url.replace(/^\/api/, '').split('?')[0]
     const body = path === '/auth/me' ? { doctor, csrf: 'c' }
       : path === '/auth/config' ? { registration_code_required: false, email_enabled: true, google_enabled: false, public_url: 'http://localhost:3000' }
       : path === '/services/search' ? { status, results, excluded: left }
       : path === '/services/moh_00002' ? { ...listed, price_A: 150, price_B: 0, price_C: null }
-      : { visit }
+      : { visit: shown, ok: true, reasons: [] }
     return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
   }))
 }
-afterEach(() => { vi.unstubAllGlobals(); calls.length = 0 })
+afterEach(() => { vi.unstubAllGlobals(); calls.length = 0; sent.length = 0 })
+const stored = (needs_form17: boolean, extra: object = {}) => ({ needs_form17, next_step: needs_form17 ? 'secretary' : 'referral_ready',
+  service: { name: { ar: 'خدمة 00002', en: 'Service 00002', he: 'שירות 00002' }, codes: [{ authority: 'moh', code: '00002' }], locations: [], name_ar_source: 'machine_unreviewed' },
+  copay: { amount: null, currency: 'ILS', exempt: null }, patient_card: { where_to_book: 'عند السكرتيرة' }, ...extra })
 
 async function open() {
   window.location.hash = '#/visits/vis_0123456789abcdef'
@@ -65,7 +74,6 @@ describe('service search in the referral panel', () => {
     expect([yes, no].map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false'])
     expect(screen.queryByText(text.ar.serviceReady)).toBeNull()
     await user.click(no)
-    expect(screen.getByText(text.ar.serviceReady)).toBeTruthy()
     expect(screen.queryByTestId('tariff-A')).toBeNull()
     expect(calls.some((u) => u.includes('tariffs=true'))).toBe(false)
   })
@@ -82,7 +90,37 @@ describe('service search in the referral panel', () => {
     expect(screen.getByTestId('service-search').textContent).not.toMatch(/(^|[^0-9])0 ₪/)
     expect(screen.getByText(text.ar.tariffsNote)).toBeTruthy()
     expect(screen.getByText(text.ar.serviceSecretary)).toBeTruthy()
-    expect(screen.getByText(text.ar.serviceNotSaved)).toBeTruthy()
+    expect(screen.queryByText(text.ar.requestReferral)).toBeNull()  // no referral module: nothing to send
+  })
+
+  it('sends the code and the answer only after both are given, then shows "ready"', async () => {
+    serve([listed], 'found', [], stored(false))
+    const { user, input } = await open()
+    expect(screen.queryByText(text.ar.requestReferral)).toBeNull()  // nothing chosen yet
+    await user.type(input, 'ab')
+    await user.click(await screen.findByRole('button', { name: `${text.ar.serviceChoose} 00002` }))
+    const create = () => screen.getByRole('button', { name: text.ar.requestReferral }) as HTMLButtonElement
+    expect(create().disabled).toBe(true)
+    await user.click(screen.getByRole('button', { name: text.ar.no }))
+    await user.click(create())
+    expect(await screen.findByText(text.ar.serviceReady)).toBeTruthy()
+    expect(sent).toEqual([{ service_code: '00002', needs_form17: false }])
+    expect(screen.queryByTestId('tariff-A')).toBeNull()
+    expect(screen.queryByTestId('service-search')).toBeNull()
+  })
+
+  it('shows the stored tariffs and the secretary step', async () => {
+    serve([listed], 'found', [], stored(true, { tariffs: { price_A: 150, price_B: 0, price_C: null } }))
+    const { user, input } = await open()
+    await user.type(input, 'ab')
+    await user.click(await screen.findByRole('button', { name: `${text.ar.serviceChoose} 00002` }))
+    await user.click(screen.getByRole('button', { name: text.ar.yes }))
+    await user.click(screen.getByRole('button', { name: text.ar.requestReferral }))
+    await waitFor(() => expect(screen.queryByTestId('service-search')).toBeNull())
+    expect(screen.getByTestId('tariff-A').textContent).toContain('150 ₪')
+    expect(screen.getByTestId('tariff-B').textContent).toContain(text.ar.tariffNone)
+    expect(screen.getByTestId('tariff-C').textContent).toContain(text.ar.tariffMissing)
+    expect(screen.getByText(text.ar.serviceSecretary)).toBeTruthy()
   })
 
   it('says clearly that nothing was found, lists what was left out without a code, and lets the visit go on', async () => {

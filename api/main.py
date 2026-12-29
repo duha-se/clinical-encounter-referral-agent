@@ -23,7 +23,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from api import visits as v
 from api.google import GoogleOidc, OidcError, pkce_pair
@@ -162,6 +162,11 @@ class StatementEdit(BaseModel):
 
 class Decision(BaseModel):
     decision: Literal["accepted", "rejected", "approved"]
+
+
+class ReferralBody(BaseModel):  # optional: the doctor's choice. No default for the Form 17 answer
+    service_code: str | None = Field(default=None, max_length=32)
+    needs_form17: StrictBool | None = None
 
 
 def create_app(services: Services | None = None, *, serve_frontend: bool = True) -> FastAPI:
@@ -518,8 +523,9 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
         return act(visit_id, request, doc, lambda rt: svc().visits.decide_note(rt, doc, body.decision))
 
     @app.post("/api/visits/{visit_id}/referral")
-    def refer(visit_id: str, request: Request, doc: dict = Depends(doctor)):
-        return act(visit_id, request, doc, lambda rt: svc().visits.refer(rt, doc))
+    def refer(visit_id: str, request: Request, body: ReferralBody | None = None, doc: dict = Depends(doctor)):
+        choice = body.model_dump() if body else {}
+        return act(visit_id, request, doc, lambda rt: svc().visits.refer(rt, doc, **choice))
 
     @app.post("/api/visits/{visit_id}/complete")
     def complete(visit_id: str, request: Request, doc: dict = Depends(doctor)):

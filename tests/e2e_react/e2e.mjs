@@ -383,7 +383,7 @@ if (note) {
   record(await waitFor(page, q('[data-testid=complete]'), 15000), 'doctor approved the note (orchestrator checks passed)')
   await shot(page, '5_referral')
   const v4 = (await api(page, 'GET', `/visits/${visitId}`)).body.visit
-  record(v4.referral_module === false, 'referral module reported as missing, nothing simulated')
+  record(v4.referral_module === true && !v4.encounter.referral, 'no referral before the doctor chooses a service, nothing simulated')
   await click(page, '[data-testid=complete]')
   await waitFor(page, "location.hash", 2000)
   const v5 = (await api(page, 'GET', `/visits/${visitId}`)).body.visit

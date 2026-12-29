@@ -23,9 +23,28 @@ function ServiceNames({ service }: { service: Names }) {
   )
 }
 
-/** The doctor searches, picks a code and answers the Form 17 question. Nothing is preselected, and nothing is sent to
- * the visit: the backend has no field for this choice yet, which the screen says. */
-function ServiceSearch() {
+type Prices = { price_A?: number | null; price_B?: number | null; price_C?: number | null }
+
+/** The three rates of the price list, as the file gives them: no copay is computed. */
+function Tariffs({ prices }: { prices: Prices }) {
+  const { t } = useText()
+  const price = (value: number | null | undefined) =>
+    value === undefined ? '…' : value === null ? t('tariffMissing') : value === 0 ? t('tariffNone') : <bdi dir="ltr">{value} ₪</bdi>
+  return (
+    <div className="space-y-2 rounded-xl border border-oat p-3">
+      <p className="text-sm font-semibold">{t('tariffsNote')}</p>
+      <dl className="grid gap-2 sm:grid-cols-3">
+        {(['A', 'B', 'C'] as const).map((k) => (
+          <div key={k} data-testid={`tariff-${k}`}><dt className="text-sm text-muted">{t(`tariff${k}`)}</dt><dd className="font-semibold">{price(prices[`price_${k}`])}</dd></div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
+/** The doctor searches, picks a code and answers the Form 17 question. Nothing is preselected; "Prepare referral"
+ * sends the two to the visit. Without the referral module the search still works and nothing can be sent. */
+function ServiceSearch({ ctx }: { ctx: VisitApi }) {
   const { t, errorText } = useText()
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Found | null>(null)
@@ -62,8 +81,6 @@ function ServiceSearch() {
   }, [form17, chosen])
 
   const choose = (service: Service | null) => { setChosen(service); setForm17(null) }
-  const price = (value: number | null | undefined) =>
-    value === undefined ? '…' : value === null ? t('tariffMissing') : value === 0 ? t('tariffNone') : <bdi dir="ltr">{value} ₪</bdi>
 
   return (
     <div className="space-y-3" data-testid="service-search">
@@ -110,21 +127,18 @@ function ServiceSearch() {
               ))}
             </div>
           </fieldset>
-          {form17 === false && <Alert tone="success">{t('serviceReady')}</Alert>}
           {form17 === true && (
             <>
-              <div className="space-y-2 rounded-xl border border-oat p-3">
-                <p className="text-sm font-semibold">{t('tariffsNote')}</p>
-                <dl className="grid gap-2 sm:grid-cols-3">
-                  {(['A', 'B', 'C'] as const).map((k) => (
-                    <div key={k} data-testid={`tariff-${k}`}><dt className="text-sm text-muted">{t(`tariff${k}`)}</dt><dd className="font-semibold">{price(chosen[`price_${k}`])}</dd></div>
-                  ))}
-                </dl>
-              </div>
+              <Tariffs prices={chosen} />
               <Alert tone="warning">{t('serviceSecretary')}</Alert>
             </>
           )}
-          {form17 !== null && <p className="text-sm text-muted">{t('serviceNotSaved')}</p>}
+          {ctx.visit.referral_module && (
+            <Button variant="primary" disabled={ctx.busy || form17 === null}
+              onClick={() => void ctx.run('POST', '/referral', { service_code: chosen.code, needs_form17: form17 })}>
+              <Forward aria-hidden className="size-5 rtl:-scale-x-100" />{t('requestReferral')}
+            </Button>
+          )}
         </div>
       )}
       {error && <Alert tone="error">{errorText(error)}</Alert>}
@@ -145,9 +159,11 @@ export function ReferralPanel({ ctx }: { ctx: VisitApi }) {
       {!visit.referral_module && !referral && <Alert tone="warning" title={t('referralMissingTitle')}>{t('referralMissingText')}</Alert>}
       {referral && (
         <dl className="grid gap-3 sm:grid-cols-2">
-          <div><dt className="text-sm text-muted">{t('service')}</dt><dd className="font-semibold">{referral.service?.name?.[lang] ?? '—'}</dd></div>
+          <div><dt className="text-sm text-muted">{t('service')}</dt><dd className="font-semibold">{referral.service?.name?.[lang] ?? '—'}{' '}
+            {(referral.service?.codes ?? []).map((c: { code: string }) => <bdi key={c.code} dir="ltr" className="font-mono">{c.code} </bdi>)}
+            {lang === 'ar' && referral.service?.name_ar_source?.startsWith('machine') && <Badge tone="warning">{t('serviceMachine')}</Badge>}</dd></div>
           <div><dt className="text-sm text-muted">{t('locations')}</dt><dd>{(referral.service?.locations ?? []).map((l: { name: string }) => l.name).join(' · ') || '—'}</dd></div>
-          <div><dt className="text-sm text-muted">{t('copay')}</dt><dd>{referral.copay?.exempt ? '0' : referral.copay?.amount ?? '—'} {referral.copay?.currency ?? ''}</dd></div>
+          <div><dt className="text-sm text-muted">{t('copay')}</dt><dd>{referral.copay?.exempt ? '0' : referral.copay?.amount ?? '—'} {referral.copay?.exempt || referral.copay?.amount != null ? referral.copay.currency : ''}</dd></div>
           <div><dt className="text-sm text-muted">{t('form17')}</dt><dd>{t(referral.needs_form17 ? 'yes' : 'no')}</dd></div>
           {referral.patient_card && (
             <div className="sm:col-span-2"><dt className="text-sm text-muted">{t('patientCard')}</dt>
@@ -155,10 +171,16 @@ export function ReferralPanel({ ctx }: { ctx: VisitApi }) {
           )}
         </dl>
       )}
-      {approved && !referral && <ServiceSearch key={visit.id} />}
+      {referral?.next_step === 'referral_ready' && <Alert tone="success">{t('serviceReady')}</Alert>}
+      {referral?.next_step === 'secretary' && (
+        <>
+          <Tariffs prices={referral.tariffs ?? { price_A: null, price_B: null, price_C: null }} />
+          <Alert tone="warning">{t('serviceSecretary')}</Alert>
+        </>
+      )}
+      {approved && !referral && <ServiceSearch key={visit.id} ctx={ctx} />}
       {approved && (
         <div className="flex flex-wrap gap-2">
-          {visit.referral_module && <Button variant="primary" disabled={ctx.busy} onClick={() => void ctx.run('POST', '/referral')}><Forward aria-hidden className="size-5 rtl:-scale-x-100" />{t('requestReferral')}</Button>}
           <Button data-testid="complete" variant={visit.referral_module ? 'secondary' : 'approve'} disabled={ctx.busy} onClick={() => void ctx.run('POST', '/complete')}><CircleCheck aria-hidden className="size-5" />{t('completeWithout')}</Button>
         </div>
       )}

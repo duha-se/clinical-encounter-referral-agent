@@ -412,11 +412,22 @@ class Visits:
             self._document(rt, "note", rt.enc.note, doctor)
         return ok, reasons
 
-    def refer(self, rt: Runtime, doctor: dict):
+    def refer(self, rt: Runtime, doctor: dict, service_code: str | None = None, needs_form17: bool | None = None):
         if not referral_available():
             raise VisitError("referral_module_missing", 501)
-        ok, reasons = self._step(rt, self.orch.refer)
+        step, service_id = self.orch.refer, None
+        if service_code is not None:  # only a code of the catalog or of the loaded price list
+            service_id = importlib.import_module(REFERRAL_MODULE).service_id_for_code(service_code)
+            if service_id is None:
+                raise VisitError("unknown_service_code", 422)
+        if service_code is not None or needs_form17 is not None:
+            def step(enc):
+                return self.orch.refer(enc, doctor["username"], service_id=service_id, needs_form17=needs_form17)
+        ok, reasons = self._step(rt, step)
         if ok:
+            if service_code is not None:
+                self.audit.record(rt.enc.encounter_id, "services", "service_selected", actor=doctor["username"],
+                                  details={"service_code": service_code, "needs_form17": needs_form17})
             self._document(rt, "referral", rt.enc.referral, doctor)
         return ok, reasons
 
