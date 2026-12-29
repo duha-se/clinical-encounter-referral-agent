@@ -11,14 +11,15 @@ import type { VisitApi } from './VisitScreen'
 type Names = { name_ar: string; name_en: string; name_he: string; name_ar_source: string }
 type Service = Names & { id: string; code: string; price_A?: number | null; price_B?: number | null; price_C?: number | null }
 type Found = { status: string; results: Service[]; excluded: (Names & { id: string })[] }
+type Planned = { statement_id: number; text: string; said?: string[]; candidates: (Service & { matched_term: string })[]; needs_review: (Names & { id: string; reason_code: string })[] }
 
 function ServiceNames({ service }: { service: Names }) {
   const { t } = useText()
   return (
     <div className="min-w-0 break-words">
-      <p lang="ar" dir="rtl" className="font-semibold text-start">{service.name_ar} {service.name_ar_source.startsWith('machine') && <Badge tone="warning">{t('serviceMachine')}</Badge>}</p>
-      <p lang="en" dir="ltr" className="text-sm text-start">{service.name_en}</p>
-      <p lang="he" dir="rtl" className="text-sm text-start">{service.name_he}</p>
+      <span lang="ar" dir="rtl" className="block font-semibold text-start">{service.name_ar} {service.name_ar_source.startsWith('machine') && <Badge tone="warning">{t('serviceMachine')}</Badge>}</span>
+      <span lang="en" dir="ltr" className="block text-sm text-start">{service.name_en}</span>
+      <span lang="he" dir="rtl" className="block text-sm text-start">{service.name_he}</span>
     </div>
   )
 }
@@ -39,6 +40,62 @@ function Tariffs({ prices }: { prices: Prices }) {
         ))}
       </dl>
     </div>
+  )
+}
+
+/** What the approved plan asks for, sentence by sentence. Candidates only: nothing is chosen until the doctor presses one. */
+function PlanSuggestions({ visitId, onChoose }: { visitId: string; onChoose: (service: Service) => void }) {
+  const { t, errorText } = useText()
+  const [items, setItems] = useState<Planned[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let stale = false
+    api<{ items?: Planned[] }>('GET', `/visits/${visitId}/referral/suggestions`)
+      .then((r) => { if (!stale) setItems(r.items ?? []) })
+      .catch((e) => { if (!stale) setError(e instanceof ApiError ? e.code : 'generic') })
+    return () => { stale = true }
+  }, [visitId])
+
+  const reason = (code: string) => t(code === 'contrast_conflict' ? 'planReviewContrast' : code === 'negated_statement' ? 'planReviewNegated' : 'planReviewOther')
+  const nothing = items !== null && items.every((i) => i.candidates.length === 0 && i.needs_review.length === 0)
+
+  return (
+    <section className="space-y-3" data-testid="plan-suggestions" aria-label={t('planTitle')}>
+      <h3 className="font-bold">{t('planTitle')}</h3>
+      {items === null && !error && <p role="status" className="text-muted">{t('planLoading')}</p>}
+      {error && <Alert tone="error">{errorText(error)}</Alert>}
+      {nothing && <Alert>{t('planNone')}</Alert>}
+      {!nothing && items?.map((item) => (
+        <div key={item.statement_id} className="space-y-2" data-testid={`plan-statement-${item.statement_id}`}>
+          <div className="rounded-lg bg-ivory px-3 py-2">
+            <p dir="auto" className="font-semibold">{item.text}</p>
+            {item.said?.filter((line) => line !== item.text).map((line) => <p key={line} dir="auto" className="text-sm text-muted">“{line}”</p>)}
+          </div>
+          {item.candidates.length === 0 && item.needs_review.length === 0 && <p className="text-sm text-muted">{t('planStatementNone')}</p>}
+          <ul className="space-y-2">
+            {item.candidates.map((c) => (
+              <li key={c.id}>
+                <button type="button" data-testid={`suggestion-${c.id}`} onClick={() => onChoose(c)}
+                  className="flex w-full items-start justify-between gap-3 rounded-xl border border-sage bg-white p-3 text-start hover:bg-sage-soft">
+                  <span className="min-w-0">
+                    <ServiceNames service={c} />
+                    <span className="block text-sm text-muted">{c.matched_term ? <>{t('planMatched')} <bdi>{c.matched_term}</bdi></> : t('planSimilar')}</span>
+                  </span>
+                  <bdi dir="ltr" className="shrink-0 font-mono font-bold">{c.code}</bdi>
+                </button>
+              </li>
+            ))}
+            {item.needs_review.map((r) => (
+              <li key={r.id} className="rounded-xl border border-dashed border-oat p-3 text-muted">
+                <Badge tone="warning">{reason(r.reason_code)}</Badge>
+                <ServiceNames service={r} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
   )
 }
 
@@ -86,6 +143,8 @@ function ServiceSearch({ ctx }: { ctx: VisitApi }) {
     <div className="space-y-3" data-testid="service-search">
       {!chosen && (
         <>
+          <PlanSuggestions visitId={ctx.visit.id} onChoose={choose} />
+          <h3 className="border-t border-oat pt-3 font-bold">{t('planManual')}</h3>
           <Field label={t('serviceSearch')} hint={t('serviceSearchHint')}>
             <input type="search" dir="auto" maxLength={200} autoComplete="off" className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} />
           </Field>

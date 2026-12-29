@@ -29,6 +29,7 @@ from api import visits as v
 from api.google import GoogleOidc, OidcError, pkce_pair
 from api.mailer import Mailer, SmtpConfig
 from api.security import Accounts, AuthError, _sha
+from api.referral_suggestions import create_router as suggestions_router
 from api.services_search import create_router as services_router
 from api.store import Store
 
@@ -532,6 +533,7 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
         return act(visit_id, request, doc, lambda rt: svc().visits.complete(rt, doc))
 
     app.include_router(services_router(doctor))  # service search (services_guide)
+    app.include_router(suggestions_router(doctor, svc))  # suggestions from the approved plan (services_guide)
 
     # ------------------------------------------------------------ audit (read from the real, hash-chained log)
     @app.get("/api/audit")

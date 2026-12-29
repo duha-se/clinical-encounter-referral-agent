@@ -17,7 +17,7 @@ const visit = { id: 'vis_0123456789abcdef', label: 'ENC-0123-4567-89AB-CDEF', cr
   source: null, consent: { status: null, source: null, valid: false }, staged: false, error: null, error_text: null, timing: {}, referral_module: false,
   encounter: { state: 'note_approved', note: null, referral: null, segments: [] } }
 
-function serve(results: object[], status = 'found', left: object[] = [], referral: object | null = null) {
+function serve(results: object[], status = 'found', left: object[] = [], referral: object | null = null, plan: object[] = []) {
   let shown: object = referral === null ? visit : { ...visit, referral_module: true }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     calls.push(url)
@@ -28,6 +28,7 @@ function serve(results: object[], status = 'found', left: object[] = [], referra
     const path = url.replace(/^\/api/, '').split('?')[0]
     const body = path === '/auth/me' ? { doctor, csrf: 'c' }
       : path === '/auth/config' ? { registration_code_required: false, email_enabled: true, google_enabled: false, public_url: 'http://localhost:3000' }
+      : path === `/visits/${visit.id}/referral/suggestions` ? { items: plan }
       : path === '/services/search' ? { status, results, excluded: left }
       : path === '/services/moh_00002' ? { ...listed, price_A: 150, price_B: 0, price_C: null }
       : { visit: shown, ok: true, reasons: [] }
@@ -131,5 +132,52 @@ describe('service search in the referral panel', () => {
     expect(screen.getByText('Third service')).toBeTruthy()
     expect(screen.queryByRole('button', { name: new RegExp(`^${text.ar.serviceChoose}`) })).toBeNull()
     expect((screen.getByTestId('complete') as HTMLButtonElement).disabled).toBe(false)
+  })
+})
+
+const planned = (statement_id: number, sentence: string, candidates: object[], needs_review: object[] = []) => ({ statement_id, text: sentence, candidates, needs_review })
+
+describe('suggestions from the plan', () => {
+  it('lists each sentence with its own candidates, chooses nothing, and a press goes on to Form 17', async () => {
+    serve([], 'found', [], stored(false), [
+      { ...planned(2, 'first request', [{ ...curated, matched_term: 'knee' }]), said: ['كلام الدكتور'] },
+      planned(3, 'second request', [{ ...listed, matched_term: '' }]),
+    ])
+    const { user } = await open()
+    const first = await screen.findByTestId('plan-statement-2')
+    expect(first.textContent).toContain('first request')
+    expect(first.textContent).toContain('كلام الدكتور')
+    expect(first.textContent).toContain('00001')
+    expect(first.textContent).toContain(`${text.ar.planMatched} knee`)
+    expect(first.textContent).not.toContain(text.ar.serviceMachine)
+    const second = screen.getByTestId('plan-statement-3')
+    expect(second.textContent).toContain('00002')
+    expect(second.textContent).toContain(text.ar.serviceMachine)
+    expect(second.textContent).toContain(text.ar.planSimilar)
+    expect(screen.queryByText(text.ar.form17Question)).toBeNull()  // nothing chosen by itself
+    expect(sent).toHaveLength(0)
+    await user.click(screen.getByTestId('suggestion-moh_00002'))
+    expect(screen.getByText(text.ar.form17Question)).toBeTruthy()
+    expect((screen.getByRole('button', { name: text.ar.requestReferral }) as HTMLButtonElement).disabled).toBe(true)
+    await user.click(screen.getByRole('button', { name: text.ar.no }))
+    await user.click(screen.getByRole('button', { name: text.ar.requestReferral }))
+    expect(await screen.findByText(text.ar.serviceReady)).toBeTruthy()
+    expect(sent).toEqual([{ service_code: '00002', needs_form17: false }])
+  })
+
+  it('shows a conflicting service with its reason and no way to choose it', async () => {
+    serve([], 'found', [], null, [planned(2, 'no contrast here', [], [{ ...excluded, reason_code: 'contrast_conflict' }])])
+    await open()
+    const item = await screen.findByTestId('plan-statement-2')
+    expect(item.textContent).toContain(text.ar.planReviewContrast)
+    expect(item.textContent).toContain('Third service')
+    expect(item.querySelector('button')).toBeNull()
+  })
+
+  it('says when the plan gives nothing and keeps the manual search', async () => {
+    serve([], 'found', [], null, [planned(2, 'rest at home', [])])
+    const { input } = await open()
+    expect(await screen.findByText(text.ar.planNone)).toBeTruthy()
+    expect(input).toBeTruthy()
   })
 })
