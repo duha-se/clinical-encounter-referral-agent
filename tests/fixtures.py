@@ -44,7 +44,7 @@ def valid_note(status: str = "draft") -> dict[str, Any]:
 
 def valid_referral(handoff_type: int = 1, doctor_approved: bool = True) -> dict[str, Any]:
     referral: dict[str, Any] = {
-        "schema_version": "1.1",
+        "schema_version": "1.2",
         "encounter_id": ENCOUNTER_ID,
         "doctor_approved": doctor_approved,
         "service": {
