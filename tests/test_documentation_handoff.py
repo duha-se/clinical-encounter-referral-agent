@@ -48,7 +48,8 @@ STATEMENT_KEYS = {"id", "text", "kind", "source_ids"}  # no references, review_s
 def schema_const(name: str) -> str:
     """The version the checkout's own schema declares, read independently of every module."""
     schema = json.loads((REPO / "schemas" / f"{name}.schema.json").read_text(encoding="utf-8"))
-    return schema["properties"]["schema_version"]["const"]
+    version = schema["properties"]["schema_version"]
+    return version["const"] if "const" in version else version["enum"][-1]  # referral: ["1.1", "1.2"], newest last
 
 
 def synthetic_transcript() -> dict:
