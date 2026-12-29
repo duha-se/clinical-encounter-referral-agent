@@ -23,6 +23,7 @@ Behaviour contract:
 from __future__ import annotations
 
 import copy
+import functools
 import math
 import re
 import threading
@@ -69,6 +70,23 @@ class State(str, Enum):
 
 class TransientModuleError(Exception):
     """Raise from a module for retryable failures (timeout, rate limit)."""
+
+
+_REFUSAL_RE = re.compile(r"[a-z][a-z0-9_]{0,47}")
+
+
+class ModuleRefusal(Exception):
+    """Raise from a module to decline on purpose and tell the doctor why.
+
+    ``reason`` is a static code that is shown through ``reason.<code>`` in the translation
+    files; it is never text from the encounter. A refusal is not retried and is not a crash.
+    """
+
+    def __init__(self, reason: str):
+        if not isinstance(reason, str) or not _REFUSAL_RE.fullmatch(reason):
+            raise ValueError("a refusal reason must be a static code")
+        super().__init__(reason)
+        self.reason = reason
 
 
 class ModuleTimeout(Exception):
@@ -352,6 +370,9 @@ class Orchestrator:
             except (ModuleTimeout, ModuleBusy) as exc:  # never retried: a retry would stack another hung call
                 error = type(exc).__name__
                 break
+            except ModuleRefusal as exc:  # an honest refusal: no retry, and not a module failure
+                self._emit(enc_id, stage, "module_refused", details={"module": name, "reason": exc.reason})
+                return None, StepResult(False, (exc.reason,), Encounter(enc_id))
             except Exception as exc:  # message is deliberately not logged: it may hold patient data
                 error = type(exc).__name__
                 break
@@ -499,14 +520,25 @@ class Orchestrator:
         enc.note, enc.state = note, State.NOTE_APPROVED if approved else State.NOTE_REJECTED
         return StepResult(True, (), enc)
 
-    def refer(self, enc: Encounter) -> StepResult:
-        """Look up the referral. Runs only for a doctor-approved note; approval flag is set here."""
+    def refer(self, enc: Encounter, decided_by: str | None = None, *,
+              service_id: str | None = None, needs_form17: bool | None = None) -> StepResult:
+        """Look up the referral. Runs only for a doctor-approved note; approval flag is set here.
+
+        ``service_id`` (the doctor's pick) and ``needs_form17`` (the doctor's answer) are passed to
+        the module only when given, so a module that takes just ``(note, transcript)`` still works.
+        The module checks both itself: an identifier from a screen is never trusted. ``decided_by``
+        is the doctor's label; it is recorded as the actor of ``referral_created``.
+        """
         if (r := self._wrong_state(enc, "refer", {State.NOTE_DRAFTED, State.NOTE_APPROVED, State.NOTE_REJECTED})):
+            return r
+        if decided_by is not None and (r := self._check_actor(enc, "refer", decided_by)):
             return r
         violations = self._check(CP_BEFORE_REFERRAL, enc.encounter_id, enc.transcript, enc.note)
         if violations:
             return self._blocked(enc, violations)
-        referral, failure = self._call(enc.encounter_id, "services", "referral_service", self._referrals, enc.note, enc.transcript)
+        chosen = {k: v for k, v in (("service_id", service_id), ("needs_form17", needs_form17)) if v is not None}
+        service = functools.partial(self._referrals, **chosen) if chosen else self._referrals
+        referral, failure = self._call(enc.encounter_id, "services", "referral_service", service, enc.note, enc.transcript)
         if failure:
             return StepResult(False, failure.reasons, enc)
         if isinstance(referral, dict):
@@ -514,7 +546,7 @@ class Orchestrator:
         violations = self._check(CP_AFTER_REFERRAL, enc.encounter_id, enc.transcript, enc.note, referral)
         if violations:
             return self._blocked(enc, violations)
-        self._emit(enc.encounter_id, "services", "referral_created",
+        self._emit(enc.encounter_id, "services", "referral_created", actor=decided_by or "system",
                    details={"service_id": referral["service"]["service_id"], "handoff_type": referral["handoff_type"],
                             "needs_form17": referral["needs_form17"]})
         enc.referral, enc.state = referral, State.REFERRAL_READY
