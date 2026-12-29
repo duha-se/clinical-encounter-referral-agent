@@ -1,79 +1,102 @@
-# Services Guide on main: MoH price-list search for the referral screen
+# Services Guide on main: from service search to a stored referral (schema v1.2)
 
 Branch: `feature/services-guide-on-main`, from `main` (7b852bd).
 
-A doctor can search the 12 curated services and the Ministry of Health price list, pick a code, answer the Form 17
-question and see the tariffs. **This PR does not create referrals yet, and the doctor's choice is not saved.** That
-needs one decision (below).
+> فوّضت ضحى الـ schema والدمج
 
-## Commits
+After the note is approved, the doctor searches the 12 curated services and the Ministry of Health price list, picks
+a code, answers the Form 17 question and creates the referral. It is stored with the visit and written to the audit
+log. Nothing is chosen for the doctor, and there is no default Form 17 answer.
 
-1. `transcription: guard Unix-only import resource for Windows` (cherry-pick of 3db706d). On Windows, 16 test files
-   of `main` could not be imported without it.
-2. `services_guide: bring referral agent and MoH RAG onto main` (copied by path from `feature/rag-codes`, 2770bf5).
-3. `api: services search endpoint over MoH catalog`.
-4. `frontend: service code search, Form 17 tariffs in ReferralPanel`.
-5. This document.
+## Commits (each can be reviewed or rejected alone, except where noted)
 
-The second API layer of `feature/rag-codes` is dropped, not merged.
+| Commit | What | Depends on |
+| --- | --- | --- |
+| `3bc1e5e` transcription: guard Unix-only `import resource` | cherry-pick of 3db706d; without it 16 test files of `main` can not be imported on Windows | |
+| `492ca8f` services_guide: bring referral agent and MoH RAG onto main | copied by path from `feature/rag-codes` (2770bf5) | |
+| `75180c7` api: services search endpoint | `GET /api/services/search`, `GET /api/services/{id}` | 492ca8f |
+| `e562f19` frontend: service code search, Form 17 tariffs | the panel | 75180c7 |
+| `c282c42` schema: referral v1.2 | | |
+| `5c9892e` core: ModuleRefusal and v1.2 demo module | also the new `refer()` arguments | c282c42 |
+| `a78c9b1` services_guide: referral builder | `referral.py`, `ui/referral_screen.py`, demo script, refusal texts | the two above |
+| `a56f27c` api+ui: persist selected service code | optional body of `POST /referral` | a78c9b1 |
+| `1e7abec` tests: newest referral version from the enum | belongs with c282c42 | c282c42 |
+| docs | this text | |
 
-## What is added
+## Referral schema v1.2 (Duha)
 
-- `services_guide/`: curated catalog (`services.db`), MoH price-list loader, word and semantic search, plan
-  suggestions, guardrails, scenarios. `referral.py` is **not** included.
-- `GET /api/services/search?q=` (2 to 200 characters) and `GET /api/services/{id}`, in `api/services_search.py`.
-  - Auth: the existing `doctor` dependency of `api/main.py` (session cookie and clinical access). No CSRF header,
-    because both are GET.
-  - `tariffs=true` adds `price_A`, `price_B`, `price_C`; `null` means the file has no value.
-  - Only codes from the curated catalog or the loaded file are returned.
-- Referral panel: search as you type, three names per result, "machine translation" mark, Form 17 yes/no with no
-  default, the three tariffs labelled "tariffs between institutions, not what the patient pays", no copay
-  calculation. Arabic, Hebrew and English.
+Every v1.1 document stays valid (`tests/test_referral_schema_compat.py`). Changes against v1.1:
 
-The curated codes are all marked `unverified` in `services.db`, and all 2,319 Arabic names in the current file are
-`machine_unreviewed`. The screen marks the machine names; it does not show the code verification status.
+| Field | v1.1 | v1.2 |
+| --- | --- | --- |
+| `schema_version` | `"1.1"` | `"1.1"` or `"1.2"` |
+| `copay.exempt` | boolean | boolean or `null` (unknown) |
+| `service.locations[].languages` | required, 1 to 3 | optional; may be `[]` or `null` |
+| `service.codes[].verification_status` | | optional: `verified`, `unverified`, `illustrative` |
+| `service.name_ar_source` | | optional string, such as `team_manual` or `machine_unreviewed` |
+| `next_step` | | optional: `secretary` or `referral_ready` |
+| `tariffs` | | optional object with exactly `price_A`, `price_B`, `price_C`: whole shekels ≥ 0 or `null` |
+
+`feature/rag-codes` had only `"1.2"` and no `tariffs` or `name_ar_source`; this branch differs on both. A consumer
+that read `languages` as a list must now accept a missing or `null` value.
+
+What `build_referral` writes: location `عند السكرتيرة` with `[]`, `copay.amount` and `exempt` both `null`,
+`support: []`, and `tariffs` only when Form 17 is needed and the price list holds the code. Tariffs are copied from
+the file and nothing is computed from them.
+
+## `POST /api/visits/{id}/referral`
+
+```
+{"service_code": "71550", "needs_form17": true}     # optional body
+```
+
+- A code in neither the curated catalog nor the loaded price list: `422 unknown_service_code`.
+- `needs_form17` must be a JSON boolean, else `422 invalid_input`.
+- Without a body the request works as before, up to the module: the real module answers `ok: false` with "answer
+  whether Form 17 is needed", because there is no default. So a body is needed to create a referral.
+- One service per referral.
+- On success the audit log gets `referral_created` (actor: the doctor) and `service_selected` with the code and the
+  answer. A refusal by the module is logged as `module_refused`.
+
+The search endpoints need the same signed-in doctor with clinical access (`doctor` in `api/main.py`).
 
 ## Lines changed in existing files
 
+Dema's:
+
 | File | Change |
 | --- | --- |
-| `api/main.py` | `from api.services_search import create_router as services_router` |
-| `api/main.py` | `app.include_router(services_router(doctor))  # service search (services_guide)` and one blank line, before the audit route |
-| `requirements.txt` | added `httpx>=0.27`, `transformers>=4.51,<6` and one comment line |
-| `transcription/benchmark_models.py`, `latency_benchmark.py` | the `import resource` guard (commit 1) |
-| `frontend/src/app/visit/ReferralPanel.tsx` | search, selection, Form 17, tariffs |
-| `frontend/src/app/text.ts` | 20 new keys in each of the three languages |
+| `api/main.py` | imports `services_router` and `StrictBool`; new `ReferralBody` class; `refer` route takes the optional body; `app.include_router(services_router(doctor))` |
+| `api/visits.py` | `Visits.refer` only: optional `service_code` and `needs_form17`, the code check, the `service_selected` audit record |
+| `frontend/src/app/visit/ReferralPanel.tsx` | search, selection, Form 17, "Prepare referral" (moved here from the bottom row), code, tariffs and next step of the stored referral; no currency sign when the copay is unknown |
+| `frontend/src/app/text.ts` | 19 new keys in three languages, one error text, two audit event names |
+| `tests/e2e_react/e2e.mjs` | one assertion: it expected the referral module to be missing |
 
-`api/visits.py`, `api/security.py`, `api/store.py`, `schemas/` and `core/` are unchanged.
+Duha's and the team's:
 
-## Open decision 1: creating the referral (Duha and Dema)
+| File | Change |
+| --- | --- |
+| `schemas/referral.schema.json` | the table above |
+| `core/orchestrator.py` | `ModuleRefusal`; `refer(enc, decided_by=None, *, service_id=None, needs_form17=None)`; states and approval rules unchanged |
+| `core/demo_modules.py` | referral version 1.2 |
+| `core/demo_flow.py` | the scripted demo's last step is now refused on purpose: the doctor chooses the service |
+| `scripts/evaluate_e2e.py` | uses the real referral module for timing |
+| `i18n/ar.json`, `he.json`, `en.json` | refusal reasons, strings of the Streamlit referral screen, one demo step |
+| `tests/fixtures.py`, `test_demo_flow.py`, `test_documentation_handoff.py` | version and demo behaviour |
+| `transcription/benchmark_models.py`, `latency_benchmark.py` | the `import resource` guard |
+| `requirements.txt` | `httpx`, `transformers` |
 
-`services_guide/referral.py` (`build_referral`) is left out because `main` cannot load it:
+Note schema, transcript schema, the state machine, `api/security.py` and `api/store.py` are unchanged.
+`api/README.md` still says the referral module is not in the repository.
 
-- it imports `ModuleRefusal` from `core.orchestrator`, which `main` does not have. The API imports the module at
-  startup, so adding the file alone would stop the server.
-- it writes `referral.schema.json` **v1.2**; `main` has v1.1. v1.1 cannot say "unknown": `copay.exempt` must be
-  true or false, and a location needs at least one language. Fitting v1.1 would mean inventing both.
+## Open decision: the price-list CSV and git
 
-So `referral_available()` is still `False` and the screen keeps showing that the referral module is missing.
+`services_guide/data/` is ignored. Without the file the server searches and refers to the 12 curated services only,
+and tariffs show as "not in the file". Whether the Ministry's file may be committed (terms of use, updates) is not
+decided.
 
-Proposed change, all present on `feature/rag-codes` except the last two points:
-
-1. `schemas/referral.schema.json` v1.1 to v1.2: optional `verification_status` on a code, location `languages` may
-   be empty, `copay.exempt` may be `null`, optional `next_step`. Update `core/demo_modules.py`.
-2. `core/orchestrator.py`: `ModuleRefusal`, and `refer(enc, decided_by=None, *, service_id=None, needs_form17=None)`.
-   Copying that branch's `core/` files needs a check against `main`'s tests first.
-3. `services_guide/referral.py`, `ui/referral_screen.py`, the `referral.machine_name` i18n key and the tests removed
-   from the three test files (see below).
-4. `POST /api/visits/{id}/referral` takes an optional body `{"service_id": str, "needs_form17": bool}`, and
-   `Visits.refer` passes it to `orch.refer` with the doctor's username. A request without a body behaves as today
-   up to the module, which then refuses because the Form 17 answer is missing.
-5. The panel sends the selection with "Prepare referral" and drops the "not saved" line.
-
-## Open decision 2: the price-list CSV and git
-
-`services_guide/data/` is ignored. Without the file the server searches the 12 curated services only. Whether the
-Ministry's file may be committed (terms of use, updates) is not decided.
+All curated codes are `unverified` in `services.db` and all 2,319 Arabic names of the current file are
+`machine_unreviewed`. The screen marks the machine names; it does not show the code verification status.
 
 ## How to run
 
@@ -87,32 +110,34 @@ python -m uvicorn api.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 - Keep `--no-access-log`: the search text is part of the URL.
-- If the CSV is there but the cache is not, the server logs it, answers with word search, and the first search
-  starts building the vectors in the background, which uses the CPU for minutes.
-- `RAFIQ_RAG_SEMANTIC=0` turns the embeddings off.
+- With the CSV but no cache, word search answers and the first search builds the vectors in the background, which
+  uses the CPU for minutes. `RAFIQ_RAG_SEMANTIC=0` turns the embeddings off.
 
 ## Tests (Windows)
 
 | | `main` + the guard | this branch |
 | --- | --- | --- |
-| pytest | 1134 passed, 10 failed, 220 skipped | 1539 passed, the same 10 failed, 220 skipped |
-| vitest | 34 passed, 8 failed | 38 passed, the same 8 failed |
+| pytest | 1134 passed, 10 failed, 220 skipped | 1613 passed, the same 10 failed, 220 skipped |
+| vitest | 34 passed, 8 failed | 40 passed, the same 8 failed |
 | typecheck and build | not run | pass |
 | `tests/e2e_react/auth_e2e.mjs --lang ar` | not run | 35/35 |
 
-- The 10 pytest failures are in `test_consent`, `test_e2e`, `test_sample_recordings` and `test_security_audit`:
-  Windows symlink rights (WinError 1314), file modes, and an open `audit.db` (WinError 32).
-- The 8 vitest failures are in `RafiqApp.test.tsx` and are there on `main`. Two of them were tried alone and passed,
-  so state probably leaks between tests of that file (not investigated).
-- 56 test functions that need `referral.py`, schema v1.2 or the dropped API were taken out: 47 from
-  `test_services_guide.py` (everything from the v1.2 schema section to the end of the file, plus one test), 7 from
-  `test_rag_codes.py` and 2 from `test_rag_plan.py`. They come back with decision 1.
-- `services_guide/README.md` and the hand-off notes in that folder still describe `referral.py`.
+- The 10 pytest failures are Windows-only: symlink rights (WinError 1314), file modes, an open `audit.db`
+  (WinError 32).
+- The 8 vitest failures are in `RafiqApp.test.tsx` and are there on `main`; state probably leaks between the tests
+  of that file (not investigated).
+- `tests/test_referral_api.py` runs the whole visit (consent to referral) with the real modules. Only Whisper is
+  replaced, by a synthetic result.
+- A headless Chrome run against the real backend and the real price list, Whisper replaced the same way, passed:
+  invented code refused, Form 17 "no" shows "ready", "yes" shows the three tariffs and then the secretary, and
+  without the CSV the curated services work. Its scripts are not in the repository.
 
 ## Not tested
 
-- `tests/e2e_react/e2e.mjs` and most of `tests/test_api.py`: they need recordings that are not in git, so the API
-  tests of visits are skipped on this machine.
-- The new panel in a real browser with the real backend (it was tested with a replaced `fetch` only).
-- Hebrew wording and the machine-translated names were not reviewed by a speaker of the language or a clinician.
-- Semantic search thresholds are calibrated on this price list, not clinically validated.
+- Real speech: no Whisper model and no recordings on this machine. So `tests/e2e_react/e2e.mjs` was not run (its
+  changed line is only syntax-checked), and most of `tests/test_api.py` is skipped.
+- `ui/referral_screen.py` in a running Streamlit app (its unit tests pass).
+- Hebrew wording and the machine-translated names: not reviewed by a speaker or a clinician.
+- Semantic search thresholds: calibrated on this price list, not clinically validated.
+
+Known display point: the patient card lists its values without labels, so "عند السكرتيرة" repeats.
