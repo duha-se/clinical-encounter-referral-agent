@@ -16,6 +16,8 @@ from core.validate_schemas import validate
 from services_guide import moh_catalog, moh_index, rag_search
 from services_guide.moh_catalog import MohTableError, load_table
 from services_guide.moh_index import MohIndex
+from services_guide.referral import (TARIFF_LABEL_AR, ReferralInputError, ServiceNotResolved, build_referral,
+                                     referral_extras)
 from services_guide.search_tool import default_catalog, match_plan, search_services, select_service
 from services_guide.seed_services import SERVICES
 from tests.test_services_guide import approved_note
@@ -109,6 +111,13 @@ def test_without_the_file_only_the_curated_services_exist(tmp_path, monkeypatch)
 
 
 # ---- code guardrail --------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("service_id", ["moh_99999", "moh_1996", "moh_", "moh_l9999", "moh_73721"])
+def test_a_code_that_is_not_in_the_table_is_refused(table, service_id):
+    """``moh_73721`` is refused too: a curated code is chosen under its own id, with its own rules."""
+    with pytest.raises(LookupError):
+        select_service(service_id)
+    with pytest.raises(ReferralInputError):
+        build_referral(note_for(), service_id=service_id, needs_form17=False)
 
 
 def test_a_whole_typed_code_matches_it_and_an_invented_one_gives_nothing(index):
@@ -220,14 +229,42 @@ def test_a_strong_similarity_is_a_candidate_only(table, tmp_path, monkeypatch):
 
 
 # ---- referral ----------------------------------------------------------------------------------------------------
+def test_without_form17_the_referral_is_ready_and_shows_no_tariffs(table):
+    referral = build_referral(note_for(), service_id="moh_01996", needs_form17=False)
+    assert (referral["handoff_type"], referral["next_step"]) == (1, "referral_ready")
+    assert referral["service"]["codes"] == [{"authority": "moh", "code": "01996", "verification_status": "unverified"}]
+    assert referral["copay"] == {"amount": None, "currency": "ILS", "exempt": None} and referral["support"] == []
+    extras = referral_extras(referral)
+    assert extras["tariffs"] is None and extras["name_ar_source"] == "machine_unreviewed"
 
 
+def test_with_form17_the_three_tariffs_go_with_the_secretary(table):
+    referral = build_referral(note_for(), service_id="moh_01996", needs_form17=True)
+    assert (referral["handoff_type"], referral["next_step"]) == (3, "secretary")
+    assert referral["required_actions"] == ["توجّه إلى السكرتيرة لإصدار טופס 17"]
+    tariffs = referral_extras(referral)["tariffs"]
+    assert tariffs["label"] == TARIFF_LABEL_AR == "تعرفات بين المؤسسات، مش دفع المريض"
+    assert (tariffs["price_A"], tariffs["price_B"], tariffs["price_C"]) == (100, 200, 300)
+    assert referral["copay"]["amount"] is None and referral["patient_card"]["how_much"] == "عند السكرتيرة"
 
 
+@pytest.mark.parametrize("answer", [None, 1, "yes"])
+def test_form17_has_no_default(table, answer):
+    with pytest.raises(ReferralInputError):
+        build_referral(note_for(), service_id="moh_01996", needs_form17=answer)
 
 
+def test_a_long_name_is_cut_in_the_referral_and_kept_whole_beside_it(table):
+    referral = build_referral(note_for(), service_id="moh_L9999", needs_form17=True)
+    assert len(referral["service"]["name"]["en"]) <= 200 and validate("referral", referral) == []
+    extras = referral_extras(referral)
+    assert extras["full_name"]["en"] == LONG_NAME.strip() and extras["tariffs"]["price_A"] is None
 
 
+def test_a_service_the_plan_puts_under_review_stays_refused(table):
+    note = note_for("MRI ברך עם חומר ניגוד")
+    with pytest.raises(ServiceNotResolved):
+        build_referral(note, service_id="svc_mri_knee", needs_form17=False)
 
 
 # ---- the 12 curated services are unchanged -----------------------------------------------------------------------
@@ -248,9 +285,6 @@ def test_curated_services_keep_their_manual_names_and_codes(index, seed):
     assert [c["code"] for c in chosen["codes"]] == [seed["moh_code"]]
     own = [m for m in find(seed["name_ar"], index)["matches"] if m["service_id"] == seed["service_id"]]
     assert own and own[0]["name_ar"] == seed["name_ar"] and own[0]["name_ar_source"] == "team_manual"
-
-
-# ---- API -----------------------------------------------------------------------------------------------------------
 
 
 # ---- the real list (local data, not committed) -------------------------------------------------------------------

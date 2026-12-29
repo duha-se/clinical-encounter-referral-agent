@@ -11,6 +11,7 @@ import pytest
 
 from services_guide import evaluate, moh_catalog, moh_index, plan_search
 from services_guide.guardrails import check_selection, check_suggestions
+from services_guide.referral import ReferralInputError, ServiceNotResolved, build_referral
 from services_guide.referral_agent import select_referral, suggest_referrals
 from services_guide.search_tool import default_catalog
 from tests.test_rag_codes import REAL_CSV, write_csv
@@ -107,8 +108,21 @@ def test_suggestions_and_the_doctors_pick_pass_the_guardrail():
     assert selection["confirmed"] is False and check_selection(selection, plan) == []
 
 
+def test_an_invented_or_swapped_code_is_caught():
+    plan = note("gastroscopy")
+    suggestions = copy.deepcopy(suggest_referrals(plan))
+    suggestions["items"][0]["suggestions"][0]["suggested_codes"][0]["code"] = "99999"
+    assert "code_not_in_catalog" in check_suggestions(plan, suggestions)
+    with pytest.raises(ReferralInputError):
+        build_referral(plan, service_id="moh_99999", needs_form17=False)
 
 
+def test_a_candidate_is_never_chosen_for_the_doctor():
+    with pytest.raises(ServiceNotResolved):
+        build_referral(note("gastroscopy"), needs_form17=False)
+    with pytest.raises(ServiceNotResolved):
+        build_referral(note("ECG and gastroscopy"), needs_form17=False)
+    assert build_referral(note("gastroscopy"), service_id="moh_43235", needs_form17=False)["handoff_type"] == 1
 
 
 # ---- the evaluation cases, on the real list and model ----------------------------------------------------------
