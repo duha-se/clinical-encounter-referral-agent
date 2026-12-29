@@ -482,7 +482,7 @@ response says which). `RAFIQ_RAG_SEMANTIC=0` turns the embeddings off.
 **Rules**
 
 * Price-list results are candidates: the doctor picks. A code that is not in the loaded tables is refused.
-* The 12 curated services come first, under their manual names. Plan suggestions still use these 12 only.
+* The 12 curated services come first, under their manual names.
 * A similarity below the threshold is not shown; no strong result gives an empty list and a message. Paraphrases
   in other words than the list uses may therefore find nothing ("cataract surgery", "gastroscopy").
 * Contrast and negation conflicts give `needs_review`; a conflicting service is listed without its code.
@@ -491,3 +491,11 @@ response says which). `RAFIQ_RAG_SEMANTIC=0` turns the embeddings off.
   Nothing is computed or chosen from them.
 
 The contrast word lists and the similarity threshold are team-made and not clinically validated.
+
+## Suggestions from the plan
+
+`suggest_referrals` keeps the exact matches of the 12 curated services and adds up to five price-list
+**candidates** per plan statement (`plan_search.py`): the statement is cut into requests, the doctor's words are
+translated with `synonyms.json`, and entries are ranked and cut (`plan_search_config.json`). Negated requests
+give nothing; contrast conflicts are hidden or go to review. A candidate is never chosen automatically.
+Accuracy and limits: `docs/RAG_EVALUATION.md`.

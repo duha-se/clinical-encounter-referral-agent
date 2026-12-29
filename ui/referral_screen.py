@@ -76,7 +76,7 @@ def _run_step(ctx: ScreenContext, step: Callable[[Encounter], StepResult]) -> No
 # Pieces
 # --------------------------------------------------------------------------
 def _render_suggestions(st: Any, tr: Any, note: Mapping[str, Any], suggestions: Mapping[str, Any],
-                        options: dict[str, str]) -> None:
+                        options: dict[str, str], partial: set[str]) -> None:
     """The plan's statements and what the catalog found for each. Fills ``options`` with the
     services the doctor may choose; services under review are shown but never offered."""
     st.subheader(tr.t("referral.suggestions_title"))
@@ -90,8 +90,14 @@ def _render_suggestions(st: Any, tr: Any, note: Mapping[str, Any], suggestions: 
         if item["status"] == "not_found":
             st.info(tr.t("referral.not_found_item"))
         for suggestion in item["suggestions"]:
-            options.setdefault(suggestion["service_id"],
-                               _option_label(tr, suggestion, suggestion["suggested_codes"], False))
+            if suggestion.get("candidate") and suggestion["service_id"] not in options:
+                partial.add(suggestion["service_id"])  # a price-list candidate is never preselected
+            label = _option_label(tr, suggestion, suggestion["suggested_codes"], False)
+            if suggestion.get("name_ar_source") == "machine_unreviewed":
+                label += f" | {tr.t('referral.machine_name')}"
+            if suggestion.get("candidate"):
+                label += f" | {suggestion['score']:.2f} | {suggestion['reason']}"
+            options.setdefault(suggestion["service_id"], label)
             st.text(options[suggestion["service_id"]])
         for review in item["needs_review"]:
             st.warning(tr.t("referral.needs_review_item", service=_name(review["name"], lang)))
@@ -181,7 +187,7 @@ def render(ctx: ScreenContext) -> None:
     except ValueError:  # an invalid note: say so, never show the message
         st.error(tr.t("referral.suggestions_unavailable"))
     else:
-        _render_suggestions(st, tr, enc.note, suggestions, options)
+        _render_suggestions(st, tr, enc.note, suggestions, options, partial)
     _render_search(st, tr, key, options, partial)
 
     service_id = None

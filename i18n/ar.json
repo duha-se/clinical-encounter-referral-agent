@@ -113,7 +113,8 @@
     "verified": "مؤكّد",
     "unverified": "غير مؤكّد",
     "illustrative": "توضيحي",
-    "partial": "تطابق جزئي"
+    "partial": "تطابق جزئي",
+    "machine_name": "ترجمة آلية"
   },
   "review": {
     "consent": {

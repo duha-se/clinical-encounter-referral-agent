@@ -113,7 +113,8 @@
     "verified": "מאומת",
     "unverified": "לא מאומת",
     "illustrative": "להמחשה",
-    "partial": "התאמה חלקית"
+    "partial": "התאמה חלקית",
+    "machine_name": "תרגום מכונה"
   },
   "review": {
     "consent": {

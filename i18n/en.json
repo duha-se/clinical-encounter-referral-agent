@@ -113,7 +113,8 @@
     "verified": "verified",
     "unverified": "unverified",
     "illustrative": "illustrative",
-    "partial": "partial match"
+    "partial": "partial match",
+    "machine_name": "machine translation"
   },
   "review": {
     "consent": {

@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from core.validate_schemas import validate
+from services_guide import moh_index, plan_search
 from services_guide.search_tool import (
     Catalog,
     NoteNotApprovedError,
@@ -135,11 +136,30 @@ def _item_status(suggestions: list, review: list) -> str:
     return "found" if suggestions else "not_found"
 
 
+def _plan_index() -> Any:
+    """The price-list index, waiting for its vectors when they are cached, so two calls give the same answer."""
+    index = moh_index.default_index()
+    if index is not None and index.cached():
+        index.warm(wait=True)
+    return index
+
+
+def _terms_of(catalog: Catalog, suggestions: list[dict[str, Any]]) -> tuple[str, ...]:
+    """Every name and keyword of the curated services already matched for a statement."""
+    matched = {s["service_id"] for s in suggestions}
+    return tuple(t.phrase.text for s in catalog.services if s.service_id in matched for t in s.terms)
+
+
 def suggest_referrals(note: dict[str, Any], catalog: Catalog | None = None) -> dict[str, Any]:
-    """Suggestions for every doctor statement in the approved plan (nothing is selected)."""
+    """Suggestions for every doctor statement in the approved plan (nothing is selected).
+
+    Exact matches of the curated services come first; then up to five candidates
+    from the MoH price list (``plan_search``), when the list is on this machine.
+    """
     plans = _check_note(note)
     catalog = catalog or default_catalog()
     result = match_plan(note, catalog)
+    index = _plan_index()
 
     items = []
     for section in plans:
@@ -159,11 +179,20 @@ def suggest_referrals(note: dict[str, Any], catalog: Catalog | None = None) -> d
                     "matched_term": m["matched_term"],
                     "matched_lang": m["matched_lang"],
                     "reason": m["reason"],
+                    "candidate": False,
+                    **_flat_fields(m),
                 }
                 for m in result["matches"] if sid in m["statement_ids"]
             ]
             review = [{k: v for k, v in e.items() if k != "statement_id"}
                       for e in result["excluded"] if e["statement_id"] == sid]
+            if index is not None:
+                skip = frozenset(s["service_id"] for s in suggestions) | frozenset(r["service_id"] for r in review)
+                found, conflicts = plan_search.candidates_for(
+                    statement["text"], catalog, index, skip, _terms_of(catalog, suggestions))
+                # The curated reading of a statement under review stands; do not pile price-list reviews on it.
+                review += [] if review else conflicts
+                suggestions += found[:max(0, plan_search.load_config()["max_candidates"] - len(suggestions))]
             items.append({
                 "statement_id": sid,   # the note holds the text; it is not duplicated (agreed v1.1)
                 "status": _item_status(suggestions, review),
@@ -171,7 +200,11 @@ def suggest_referrals(note: dict[str, Any], catalog: Catalog | None = None) -> d
                 "needs_review": review,
             })
 
-    status = result["status"] if items else "no_explicit_services"
+    if not items:
+        status = "no_explicit_services"
+    else:
+        statuses = {item["status"] for item in items}
+        status = next(s for s in ("needs_review", "found", "not_found") if s in statuses)
     return {
         "output_type": "referral_suggestions",
         "output_version": OUTPUT_VERSION,
@@ -179,6 +212,12 @@ def suggest_referrals(note: dict[str, Any], catalog: Catalog | None = None) -> d
         "status": status,
         "items": items,
     }
+
+
+def _flat_fields(match: dict[str, Any]) -> dict[str, Any]:
+    code = next((c["code"] for c in match["codes"] if c["authority"] == "MOH"), "")
+    return {"code": code, "name_ar": match["name"]["ar"], "name_en": match["name"]["en"],
+            "name_he": match["name"]["he"], "name_ar_source": "team_manual"}
 
 
 # --------------------------------------------------------------------------

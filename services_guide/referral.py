@@ -24,8 +24,8 @@ Choosing the service
   catalog service (a manual pick the doctor made). A service that the plan
   flags as ``needs_review`` (negated, or a conflicting detail) is refused even
   when picked by id, so a conflict cannot be bypassed by an identifier.
-* ``service_id`` not given: proceeds only when exactly one service was found
-  and nothing in the plan needs review. Otherwise ``ServiceNotResolved`` says
+* ``service_id`` not given: proceeds only when exactly one service was matched
+  exactly (never a price-list candidate) and nothing in the plan needs review. Otherwise ``ServiceNotResolved`` says
   why, with a static reason code, and the doctor must choose.
 
 Failures that the doctor should see in plain words are ``ReferralRefusal``
@@ -129,6 +129,8 @@ def _choose(note: dict[str, Any], suggestions: dict[str, Any], service_id: Any) 
             raise ServiceNotResolved("not_found")
         if len(suggested) > 1:
             raise ServiceNotResolved("multiple")
+        if any(s["candidate"] for item in suggestions["items"] for s in item["suggestions"]):
+            raise ServiceNotResolved("not_found")  # a price-list candidate is never chosen for the doctor
         service_id = suggested[0]
 
     if not isinstance(service_id, str) or not service_id:

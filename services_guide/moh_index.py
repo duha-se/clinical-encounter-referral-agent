@@ -198,6 +198,10 @@ class MohIndex:
         if wait and self._thread is not None:
             self._thread.join()
 
+    def cached(self) -> bool:
+        """The vectors are on disk, so loading takes seconds, not minutes."""
+        return self.state != "off" and any(cache_dir().glob("passages-*.npz"))
+
     def similarities(self, query: str) -> np.ndarray | None:
         """Cosine similarity of every service to ``query``, or ``None`` while the vectors are not ready."""
         self.warm()
