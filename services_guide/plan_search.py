@@ -35,6 +35,9 @@ _AND = frozenset(_tokens("and plus also و كمان وكمان וגם ו"))
 _AND_PREFIX = ("و", "ו")
 _EXCLUDING_RE = re.compile(r"\bexcluding\b|\bexcept\b", re.IGNORECASE)
 _MAX_SCORE = 0.79      # a candidate never outranks an exact curated match (0.8 and 1.0)
+# The fixed opening of the documentation agent's order statements (documentation_agent/render.py): it says who asks,
+# not what for, and no list entry holds its words.
+_NOTE_OPENING_RE = re.compile(r"^\s*(?:clinician requests|הרופא מבקש)\s+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -240,7 +243,7 @@ def candidates_for(text: str, catalog: Catalog, index: MohIndex, skip: frozenset
     ``matched_terms``: the curated names and keywords that matched it exactly.
     """
     config = load_config()
-    text = text[:search_tool.MAX_QUERY_LENGTH]
+    text = _NOTE_OPENING_RE.sub("", text[:search_tool.MAX_QUERY_LENGTH])
     curated = {c["code"]: s.service_id for s in catalog.services for c in s.codes if c["authority"] == "MOH"}
     per_request: list[list[dict[str, Any]]] = []
     review: dict[str, dict[str, Any]] = {}

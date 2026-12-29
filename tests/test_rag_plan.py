@@ -163,3 +163,10 @@ class TestEvaluation:
     @pytest.mark.parametrize("case", [c for c in SCORED if not c["expected"]], ids=lambda c: c["id"])
     def test_no_suitable_service_stays_empty(self, real, case):
         assert set(real[case["id"]]) <= set(case["also_ok"])
+
+
+@pytest.mark.parametrize("opening", ["Clinician requests a ", "הרופא מבקש "])
+def test_the_opening_of_the_note_agents_orders_does_not_hide_the_price_list(opening):
+    index = moh_index.default_index()
+    found, _ = plan_search.candidates_for(opening + "gastroscopy", default_catalog(), index)
+    assert found and found == plan_search.candidates_for("gastroscopy", default_catalog(), index)[0]
