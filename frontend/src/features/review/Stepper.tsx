@@ -4,12 +4,12 @@ import type { Key } from '../../i18n/translations'
 import { Card } from '../../components/ui/Card'
 import { needsReview } from '../../domain/transcript'
 import { useNavigation } from '../../navigation/Navigation'
-import { useDemoStore } from '../demo/DemoStore'
+import { useVisit } from '../visit/visit'
 
 export function Stepper() {
   const { t, lang } = useI18n()
   const { page } = useNavigation()
-  const store = useDemoStore()
+  const store = useVisit()
   const open = store.segments(lang).some(needsReview)
   const approved = store.approved && !store.draftStale
 
@@ -23,7 +23,7 @@ export function Stepper() {
   const draft: Step = store.draftStale
     ? { label: 'stepDraft', status: 'stepStale', state: page === 'draft' ? 'current' : 'next' }
     : approved
-      ? { label: 'stepDraft', status: 'stepDemoApproved', state: 'done' }
+      ? { label: 'stepDraft', status: store.mode === 'api' ? 'stepApproved' : 'stepDemoApproved', state: 'done' }
       : page === 'draft'
         ? { label: 'stepDraft', status: 'stepDraftStatus', state: 'current' }
         : { label: 'stepDraft', status: 'stepReferralStatus', state: 'next' }

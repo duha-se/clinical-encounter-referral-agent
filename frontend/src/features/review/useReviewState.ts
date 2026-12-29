@@ -1,43 +1,36 @@
 import { approvalBlockers, type Blocker } from '../../domain/approval'
 import type { Section } from '../../domain/types'
-import { demoSections } from '../../fixtures/demoVisit'
 import type { Lang } from '../../i18n/translations'
-import { useDemoStore } from '../demo/DemoStore'
+import { useVisit } from '../visit/visit'
 
-/** The draft screen's view of the demo store. State survives language and screen switches, not a reload. */
+/** The draft screen's view of the visit. In API mode the blockers are only a preview: the server decides. */
 export function useReviewState(lang: Lang) {
-  const store = useDemoStore()
-  const { selectedId, setSelectedId, edits, decisions, approved } = store
-
-  const sections: Section[] = demoSections(lang).map((section) => ({
-    ...section,
-    statements: section.statements.map((s) => ({
-      ...s,
-      ...(edits[s.id] !== undefined && { text: edits[s.id], edited: true }),
-      ...(decisions[s.id] && { review_status: decisions[s.id] }),
-    })),
-  }))
-  const segments = store.segments(lang)
+  const visit = useVisit()
+  const sections: Section[] = visit.sections(lang)
+  const segments = visit.segments(lang)
   const statements = sections.flatMap((s) => s.statements)
-  const selected = statements.find((s) => s.id === selectedId) ?? statements[0]
+  const selected = statements.find((s) => s.id === visit.selectedId) ?? statements[0]
   const blockers: { code: Blocker | 'draft_stale'; count: number }[] = [
     ...approvalBlockers(sections, segments),
-    ...(store.draftStale ? [{ code: 'draft_stale' as const, count: 1 }] : []),
+    ...(visit.draftStale ? [{ code: 'draft_stale' as const, count: 1 }] : []),
   ]
 
   return {
+    mode: visit.mode,
+    busy: visit.busy,
     sections,
+    empty: statements.length === 0,
     selected,
-    evidence: segments.filter((s) => selected.source_ids.includes(s.id)),
+    evidence: selected ? segments.filter((s) => selected.source_ids.includes(s.id)) : [],
     blockers,
-    transcriptChanged: store.transcriptChanged,
-    approved,
-    select: setSelectedId,
+    transcriptChanged: visit.transcriptChanged,
+    approved: visit.approved,
+    select: visit.setSelectedId,
     edit: (id: number, text: string) =>
-      store.editStatement(id, text, statements.find((s) => s.id === id)?.source_ids ?? []),
-    decide: store.decide,
-    approve: () => {
-      if (blockers.length === 0) store.approve()
+      visit.editStatement(id, text, statements.find((s) => s.id === id)?.source_ids ?? []),
+    decide: visit.decide,
+    approve: async () => {
+      if (blockers.length === 0) await visit.approve()
     },
   }
 }

@@ -5,23 +5,24 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { demoVisit } from '../../fixtures/demoVisit'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useNavigation } from '../../navigation/Navigation'
-import { useDemoStore } from '../demo/DemoStore'
+import { useVisit } from './visit'
 
 export function NewVisitScreen() {
   const { t, lang } = useI18n()
   const { navigate } = useNavigation()
-  const store = useDemoStore()
+  const visit = useVisit()
+  const [audioId, setAudioId] = useState('')
+  const chosen = audioId || visit.audioOptions[0]?.id || ''
   const [consent, setConsent] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const hasWork = store.events.length > 0 || Object.keys(store.drafts).length > 0
+  const hasWork = visit.hasWork
   const NextIcon = lang === 'en' ? ArrowRight : ArrowLeft
 
-  const start = () => {
-    store.startVisit()
-    navigate('transcript')
+  const start = async () => {
+    setConfirming(false)
+    if (await visit.startVisit(chosen || undefined)) navigate('transcript')
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -32,7 +33,7 @@ export function NewVisitScreen() {
 
   return (
     <>
-      <PageHeader title={t('newVisitTitle')} note={t('syntheticNotice')}>
+      <PageHeader title={t('newVisitTitle')} note={t(visit.mode === 'api' ? 'apiNotice' : 'syntheticNotice')}>
         <ConsultationArt className="hidden w-56 shrink-0 sm:block xl:w-60" />
       </PageHeader>
       <Card className="max-w-2xl">
@@ -40,13 +41,21 @@ export function NewVisitScreen() {
           <div className="flex flex-wrap gap-2">
             <Badge>{t('demoVisit')}</Badge>
             <Badge>
-              {t('doctorId')}: <bdi dir="ltr">{demoVisit.doctorId}</bdi>
+              {t('doctorId')}: <bdi dir="ltr">{visit.doctorId}</bdi>
             </Badge>
           </div>
           <label className="block font-semibold">
-            {t('sampleVisit')}
-            <select className="mt-1 block min-h-11 w-full rounded-lg border border-muted bg-white px-3 font-normal">
-              <option>{t('sampleKnee')}</option>
+            {t(visit.mode === 'api' ? 'chooseAudio' : 'sampleVisit')}
+            <select
+              value={chosen}
+              onChange={(e) => setAudioId(e.target.value)}
+              className="mt-1 block min-h-11 w-full rounded-lg border border-muted bg-white px-3 font-normal"
+            >
+              {visit.mode === 'api' ? (
+                visit.audioOptions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)
+              ) : (
+                <option>{t('sampleKnee')}</option>
+              )}
             </select>
           </label>
           <p className="flex items-center gap-2 rounded-lg bg-ivory p-3 text-sm">
@@ -72,12 +81,12 @@ export function NewVisitScreen() {
                 {t('resetWarning')}
               </p>
               <div className="flex flex-wrap gap-3">
-                <Button variant="primary" onClick={start}>{t('resetStart')}</Button>
+                <Button variant="primary" disabled={visit.busy} onClick={start}>{t('resetStart')}</Button>
                 <Button onClick={() => setConfirming(false)}>{t('cancel')}</Button>
               </div>
             </div>
           ) : (
-            <Button type="submit" variant="approve" disabled={!consent}>
+            <Button type="submit" variant="approve" disabled={!consent || visit.busy || (visit.mode === 'api' && visit.audioOptions.length === 0)}>
               <Play aria-hidden className="size-5 rtl:-scale-x-100" />
               {t('startDemo')}
               <NextIcon aria-hidden className="size-5" />

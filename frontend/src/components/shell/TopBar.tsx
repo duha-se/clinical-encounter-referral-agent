@@ -1,5 +1,6 @@
 import { CalendarDays, House } from 'lucide-react'
 import { demoVisit } from '../../fixtures/demoVisit'
+import { useVisit } from '../../features/visit/visit'
 import { useI18n } from '../../i18n/I18nProvider'
 import { languages } from '../../i18n/translations'
 import { useNavigation } from '../../navigation/Navigation'
@@ -15,6 +16,7 @@ const crumbs = {
 export function TopBar() {
   const { t, lang, locale, setLang } = useI18n()
   const { page } = useNavigation()
+  const { doctorId } = useVisit()
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(demoVisit.date)
 
   return (
@@ -25,7 +27,7 @@ export function TopBar() {
           {t('demoVisit')} · {date}
         </p>
         <Badge>
-          {t('doctorId')}: <bdi dir="ltr">{demoVisit.doctorId}</bdi>
+          {t('doctorId')}: <bdi dir="ltr">{doctorId}</bdi>
         </Badge>
         <div role="group" aria-label={t('language')} className="flex gap-1">
           {languages.map((l) => (

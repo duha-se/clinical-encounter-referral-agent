@@ -9,9 +9,10 @@ from typing import Mapping
 from fastapi import Request
 
 from api.store import EncounterStore
+from core import demo_modules
 from core.audit_log import AuditLog
 from core.orchestrator import Orchestrator, OrchestratorConfig
-from core.wiring import load_modules
+from core.wiring import Modules, load_modules
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
@@ -27,11 +28,23 @@ class Services:
     demo: bool = False
 
 
+def _synthetic_modules() -> Modules:
+    """Synthetic transcript and note; the services catalog and the referral service are the real ones.
+
+    The real transcriber only accepts audio that went through the transcript review screen (it refuses raw audio on
+    purpose), and this API does not run that review yet. So a demo visit starts from a synthetic transcript.
+    """
+    from services_guide.referral import build_referral
+
+    return Modules(demo_modules.demo_transcribe, demo_modules.demo_draft_note, build_referral)
+
+
 def build_services(env: Mapping[str, str] | None = None) -> Services:
     """Paths and the token come from environment variables; there are no secrets in code."""
     env = os.environ if env is None else env
-    audit = AuditLog()  # honours RAFIQ_AUDIT_DB, defaults to data/audit.db
-    modules = load_modules()  # honours RAFIQ_DEMO=1
+    audit = AuditLog(env.get("RAFIQ_AUDIT_DB") or None)  # defaults to data/audit.db
+    synthetic = env.get("RAFIQ_API_SYNTHETIC") == "1"
+    modules = _synthetic_modules() if synthetic else load_modules()  # load_modules honours RAFIQ_DEMO=1
     audio_root = Path(env.get("RAFIQ_AUDIO_ROOT") or ROOT / "data" / "sample_audio")
     orchestrator = Orchestrator(
         transcriber=modules.transcriber,
@@ -41,7 +54,7 @@ def build_services(env: Mapping[str, str] | None = None) -> Services:
         config=OrchestratorConfig(audio_root=audio_root),
     )
     return Services(orchestrator, audit, EncounterStore(), audio_root,
-                    token=(env.get("RAFIQ_API_TOKEN") or None), demo=env.get("RAFIQ_DEMO") == "1")
+                    token=(env.get("RAFIQ_API_TOKEN") or None), demo=synthetic or env.get("RAFIQ_DEMO") == "1")
 
 
 def allowed_origins(env: Mapping[str, str] | None = None) -> list[str]:

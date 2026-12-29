@@ -38,13 +38,13 @@ export function ApprovalBar({ review }: { review: ReviewState }) {
             ))
           )}
         </div>
-        <Button variant="approve" disabled={blockers.length > 0} aria-describedby="approval-status" onClick={review.approve}>
+        <Button variant="approve" disabled={blockers.length > 0 || review.busy} aria-describedby="approval-status" onClick={() => void review.approve()}>
           <ApproveIcon aria-hidden className="size-5" />
           {t('approve')}
         </Button>
       </div>
       <p role="status" className={approved ? 'rounded-lg bg-sage-soft p-3 font-semibold' : 'sr-only'}>
-        {approved ? t('demoApproved') : ''}
+        {approved ? t(review.mode === 'api' ? 'apiApproved' : 'demoApproved') : ''}
       </p>
       {approved && (
         <Button onClick={() => navigate('referral')}>
@@ -52,7 +52,7 @@ export function ApprovalBar({ review }: { review: ReviewState }) {
           <NextIcon aria-hidden className="size-5" />
         </Button>
       )}
-      <p className="text-sm text-muted">{t('gateNotice')}</p>
+      <p className="text-sm text-muted">{t(review.mode === 'api' ? 'apiGateNotice' : 'gateNotice')}</p>
     </Card>
   )
 }

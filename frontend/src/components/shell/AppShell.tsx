@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
+import { ProblemNote } from '../ui/ProblemNote'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 
@@ -14,6 +15,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="min-w-0 flex-1">
         <TopBar />
         <main id="main" tabIndex={-1} className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+          <ProblemNote />
           {children}
         </main>
       </div>

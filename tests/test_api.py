@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from api.deps import Services
+from api.deps import Services, build_services
 from api.main import create_app
 from api.store import EncounterStore
 from core import demo_modules as dm
@@ -90,8 +90,10 @@ def test_full_visit_through_referral_and_audit(client):
 
 
 def test_manual_search_and_complete_without_referral(client):
-    assert "matches" in client.get("/api/services/search", params={"q": "MRI"}).json()
+    found = client.get("/api/services/search", params={"q": "MRI knee"}).json()
+    assert [m["service_id"] for m in found["matches"]] == ["svc_mri_knee"]
     assert client.get("/api/services/search", params={"q": ""}).status_code == 422
+    assert client.get("/api/services/search", params={"q": "m"}).status_code == 422
     assert client.get("/api/services/search", params={"q": "x" * 81}).status_code == 422
     vid = visit(client)
     approve_note(client, vid)
@@ -276,3 +278,36 @@ def test_audit_failure_changes_nothing(tmp_path):
         r = c.post(f"/api/visits/{vid}/note/draft")
         assert r.status_code == 503 and r.json()["error"] == "audit_unavailable"
         assert c.get(f"/api/visits/{vid}").json() == before
+
+
+def test_search_by_name_in_each_language_by_code_and_by_partial_typing(client):
+    def ids(q, key="matches"):
+        return [m["service_id"] for m in client.get("/api/services/search", params={"q": q}).json()[key]]
+
+    assert ids("رنين الركبة") == ["svc_mri_knee"] and ids("MRI ברך") == ["svc_mri_knee"] and ids("EEG") == ["svc_eeg"]
+    assert ids("73721") == ["svc_mri_knee"] and ids("l1039") == ["svc_ct"]  # exact code, any case
+    assert ids("mamm", "candidates") == ["svc_mammography_bilat"]
+    body = client.get("/api/services/search", params={"q": "73721"}).json()
+    assert body["status"] == "found" and body["matches"][0]["codes"][0]["verification_status"] == "unverified"
+    assert client.get("/api/services/search", params={"q": "737"}).json()["matches"] == []  # not a code prefix
+    assert client.get("/api/services/search", params={"q": "zzzz"}).json()["status"] == "not_found"
+
+
+def test_service_details_returns_codes_and_refuses_unknown_ids(client):
+    r = client.get("/api/services/svc_mri_knee")
+    assert r.status_code == 200 and r.json()["codes"][0]["authority"] == "MOH"
+    assert client.get("/api/services/svc_nope").status_code == 404
+    assert client.get("/api/services/bad%20id!").status_code == 422
+
+
+def test_synthetic_mode_runs_a_visit_without_the_speech_stack(tmp_path):
+    env = {"RAFIQ_API_SYNTHETIC": "1", "RAFIQ_AUDIT_DB": str(tmp_path / "audit.db"), "RAFIQ_AUDIO_ROOT": str(AUDIO)}
+    services = build_services(env)
+    assert services.demo is True and services.token is None
+    with TestClient(create_app(services)) as c:
+        vid = visit(c)
+        approve_note(c, vid)
+        service_id = c.get(f"/api/visits/{vid}/referral/suggestions").json()["items"][0]["suggestions"][0]["service_id"]
+        r = c.post(f"/api/visits/{vid}/referral", json={"service_id": service_id, "needs_form17": True, "decided_by": DOCTOR})
+        assert r.status_code == 200 and r.json()["encounter"]["referral"]["next_step"] == "secretary"
+        assert r.json()["encounter"]["referral"]["required_actions"]

@@ -8,35 +8,39 @@ import { StatementItem } from './StatementItem'
 import type { ReviewState } from './useReviewState'
 
 const groups: { key: 'symptoms' | 'observations' | 'plan'; names: SectionName[]; icon: typeof FileText }[] = [
-  { key: 'symptoms', names: ['chief_complaint', 'history'], icon: FileText },
+  { key: 'symptoms', names: ['chief_complaint', 'history', 'medications', 'other'], icon: FileText },
   { key: 'observations', names: ['assessment'], icon: PencilLine },
   { key: 'plan', names: ['plan'], icon: ClipboardList },
 ]
 
 export function DraftPanel({ review }: { review: ReviewState }) {
   const { t, lang } = useI18n()
-  const { sections, selected, select } = review
+  const { sections, select, busy } = review
+  const selected = review.selected!
   const [editing, setEditing] = useState<{ id: number; text: string } | null>(null)
 
-  const grouped = groups.map((group) => ({
-    ...group,
-    statements: sections.filter((s) => group.names.includes(s.name)).flatMap((s) => s.statements),
-  }))
-  const suggestion = sections.flatMap((s) => s.statements).find((s) => s.kind === 'suggestion')!
-  const pending = suggestion.review_status === 'pending'
+  const grouped = groups
+    .map((group) => ({
+      ...group,
+      statements: sections.filter((s) => group.names.includes(s.name)).flatMap((s) => s.statements),
+    }))
+    .filter((group) => group.statements.length > 0)
+  const suggestion = sections.flatMap((s) => s.statements).find((s) => s.kind === 'suggestion')
+  const pending = suggestion !== undefined && (suggestion.review_status ?? 'pending') === 'pending'
   const isSuggestion = selected.kind === 'suggestion'
 
   const choose = (id: number) => {
     setEditing(null)
     select(id)
   }
-  const save = (event: FormEvent) => {
+  const save = async (event: FormEvent) => {
     event.preventDefault()
     if (!editing?.text.trim()) return
-    if (editing.text !== selected.text) review.edit(editing.id, editing.text.trim())
+    if (editing.text !== selected.text) await review.edit(editing.id, editing.text.trim())
     setEditing(null)
   }
   const reviewSuggestion = () => {
+    if (!suggestion) return
     choose(suggestion.id)
     document.getElementById(`statement-${suggestion.id}`)?.focus()
   }
@@ -44,7 +48,7 @@ export function DraftPanel({ review }: { review: ReviewState }) {
   return (
     <Card aria-labelledby="draft-title" className="space-y-4">
       <h2 id="draft-title" className="text-xl font-bold">{t('draftPanel')}</h2>
-      {lang === 'ar' && <p className="rounded-lg bg-ivory p-3 text-sm">{t('arabicSample')}</p>}
+      {lang === 'ar' && review.mode === 'demo' && <p className="rounded-lg bg-ivory p-3 text-sm">{t('arabicSample')}</p>}
 
       <div role="group" aria-label={t('jumpTo')} className="flex flex-wrap gap-1 rounded-xl bg-ivory p-1">
         {grouped.map((group) => {
@@ -79,13 +83,15 @@ export function DraftPanel({ review }: { review: ReviewState }) {
         ))}
       </div>
 
-      <p
-        role="status"
-        className={`flex items-start gap-3 rounded-xl border p-3 font-semibold ${pending ? 'border-amber-line bg-amber-soft text-amber-ink' : 'border-sage bg-sage-soft text-olive-dark'}`}
-      >
-        {pending ? <TriangleAlert aria-hidden className="mt-1 size-5 shrink-0" /> : <Check aria-hidden className="mt-1 size-5 shrink-0" />}
-        {t(pending ? 'pendingWarning' : 'resolved')}
-      </p>
+      {suggestion && (
+        <p
+          role="status"
+          className={`flex items-start gap-3 rounded-xl border p-3 font-semibold ${pending ? 'border-amber-line bg-amber-soft text-amber-ink' : 'border-sage bg-sage-soft text-olive-dark'}`}
+        >
+          {pending ? <TriangleAlert aria-hidden className="mt-1 size-5 shrink-0" /> : <Check aria-hidden className="mt-1 size-5 shrink-0" />}
+          {t(pending ? 'pendingWarning' : 'resolved')}
+        </p>
+      )}
 
       {editing ? (
         <form onSubmit={save} className="space-y-3">
@@ -102,7 +108,7 @@ export function DraftPanel({ review }: { review: ReviewState }) {
             />
           </label>
           <div className="flex flex-wrap gap-3">
-            <Button type="submit" variant="primary" disabled={!editing.text.trim()}>{t('save')}</Button>
+            <Button type="submit" variant="primary" disabled={!editing.text.trim() || busy}>{t('save')}</Button>
             <Button onClick={() => setEditing(null)}>{t('cancel')}</Button>
           </div>
         </form>
@@ -110,11 +116,11 @@ export function DraftPanel({ review }: { review: ReviewState }) {
         <div className="flex flex-wrap gap-3">
           {isSuggestion ? (
             <>
-              <Button variant="primary" onClick={() => review.decide(selected.id, 'accepted')}>
+              <Button variant="primary" disabled={busy} onClick={() => void review.decide(selected.id, 'accepted')}>
                 <Check aria-hidden className="size-5" />
                 {t('accept')}
               </Button>
-              <Button onClick={() => review.decide(selected.id, 'rejected')}>
+              <Button disabled={busy} onClick={() => void review.decide(selected.id, 'rejected')}>
                 <X aria-hidden className="size-5" />
                 {t('reject')}
               </Button>
@@ -122,10 +128,12 @@ export function DraftPanel({ review }: { review: ReviewState }) {
             </>
           ) : (
             <>
-              <Button variant="primary" onClick={reviewSuggestion}>
-                <FileSearch aria-hidden className="size-5" />
-                {t('review')}
-              </Button>
+              {suggestion && (
+                <Button variant="primary" onClick={reviewSuggestion}>
+                  <FileSearch aria-hidden className="size-5" />
+                  {t('review')}
+                </Button>
+              )}
               <Button onClick={() => setEditing({ id: selected.id, text: selected.text })}>
                 <PencilLine aria-hidden className="size-5" />
                 {t('edit')}

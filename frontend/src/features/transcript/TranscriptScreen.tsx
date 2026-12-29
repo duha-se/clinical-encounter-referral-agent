@@ -6,19 +6,25 @@ import { Card } from '../../components/ui/Card'
 import { needsReview } from '../../domain/transcript'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useNavigation } from '../../navigation/Navigation'
-import { useDemoStore } from '../demo/DemoStore'
+import { NoVisit } from '../visit/NoVisit'
+import { useVisit } from '../visit/visit'
 import { Stepper } from '../review/Stepper'
 import { SegmentEditor } from './SegmentEditor'
 import { SegmentList } from './SegmentList'
 
 export function TranscriptScreen() {
+  const visit = useVisit()
+  return visit.started ? <Transcript /> : <NoVisit />
+}
+
+function Transcript() {
   const { t, lang } = useI18n()
   const { navigate } = useNavigation()
-  const store = useDemoStore()
+  const store = useVisit()
   const segments = store.segments(lang)
   const [selectedId, setSelectedId] = useState(() => (segments.find(needsReview) ?? segments[0]).id)
 
-  const selected = segments.find((s) => s.id === selectedId)!
+  const selected = segments.find((s) => s.id === selectedId) ?? segments[0]
   const pending = segments.filter(needsReview).length
   const unsaved = new Set(Object.keys(store.drafts).map(Number))
   const blocked = pending > 0 || unsaved.size > 0
@@ -34,7 +40,7 @@ export function TranscriptScreen() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold">{t('transcriptTitle')}</h1>
-          <p className="text-muted">{t('syntheticNotice')}</p>
+          <p className="text-muted">{t(store.mode === 'api' ? 'apiNotice' : 'syntheticNotice')}</p>
         </div>
         <Badge>{t('demoVisit')}</Badge>
       </div>
@@ -50,12 +56,12 @@ export function TranscriptScreen() {
             {unsaved.size > 0 && <Badge tone="warning" icon={TriangleAlert}>{t('unsaved')}: {unsaved.size}</Badge>}
             {!blocked && <Badge tone="ok" icon={Check}>{t('transcriptReady')}</Badge>}
           </div>
-          <Button variant="approve" disabled={blocked} aria-describedby="transcript-status" onClick={() => navigate('draft')}>
+          <Button variant="approve" disabled={blocked || store.busy} aria-describedby="transcript-status" onClick={() => navigate('draft')}>
             {t('continueDraft')}
             <NextIcon aria-hidden className="size-5" />
           </Button>
         </div>
-        <p className="text-sm text-muted">{t('handoffNotice')}</p>
+        <p className="text-sm text-muted">{t(store.mode === 'api' ? 'apiHandoffNotice' : 'handoffNotice')}</p>
       </Card>
     </>
   )

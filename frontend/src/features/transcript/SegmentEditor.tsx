@@ -5,11 +5,11 @@ import { Card } from '../../components/ui/Card'
 import { segmentLabel } from '../../domain/transcript'
 import type { Segment, Speaker } from '../../domain/types'
 import { useI18n } from '../../i18n/I18nProvider'
-import { useDemoStore } from '../demo/DemoStore'
+import { useVisit } from '../visit/visit'
 
 export function SegmentEditor({ segment }: { segment: Segment }) {
   const { t } = useI18n()
-  const { drafts, setDraft, changeSegment } = useDemoStore()
+  const { drafts, setDraft, changeSegment, speakerEditable, busy } = useVisit()
   const speaker = segment.speaker ?? 'unknown'
   const draft = drafts[segment.id] ?? { text: segment.text, speaker }
   const dirty = segment.id in drafts
@@ -18,11 +18,11 @@ export function SegmentEditor({ segment }: { segment: Segment }) {
   const update = (next: typeof draft) =>
     setDraft(segment.id, next.text === segment.text && next.speaker === speaker ? null : next)
 
-  const commit = (confirm: boolean) => {
+  const commit = async (confirm: boolean) => {
     if (empty) return
     const text = draft.text.trim()
     const edited = text !== segment.text
-    changeSegment(segment.id, {
+    await changeSegment(segment.id, {
       speaker: draft.speaker,
       ...(edited && { text }),
       ...((edited || confirm) && { corrected: true }),
@@ -59,6 +59,7 @@ export function SegmentEditor({ segment }: { segment: Segment }) {
           {t('speaker')}
           <select
             value={draft.speaker}
+            disabled={!speakerEditable}
             onChange={(e) => update({ ...draft, speaker: e.target.value as Speaker })}
             className="mt-1 block min-h-11 w-full rounded-lg border border-muted bg-white px-3 font-normal"
           >
@@ -66,13 +67,14 @@ export function SegmentEditor({ segment }: { segment: Segment }) {
               <option key={role} value={role}>{t(role)}</option>
             ))}
           </select>
+          {!speakerEditable && <span className="mt-1 block text-sm font-normal text-muted">{t('speakerReadOnly')}</span>}
         </label>
         <div className="flex flex-wrap gap-3">
-          <Button variant="primary" disabled={empty} onClick={() => commit(true)}>
+          <Button variant="primary" disabled={empty || busy} onClick={() => commit(true)}>
             <Check aria-hidden className="size-5" />
             {t('confirmSegment')}
           </Button>
-          <Button type="submit" disabled={!dirty || empty}>
+          <Button type="submit" disabled={!dirty || empty || busy}>
             <Save aria-hidden className="size-5" />
             {t('saveChanges')}
           </Button>

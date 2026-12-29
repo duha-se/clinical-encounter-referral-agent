@@ -4,12 +4,13 @@ A thin HTTP layer for the React UI in `frontend/`. It calls `core.orchestrator` 
 approval, guardrails and state checks stay in the orchestrator and the team modules. The browser only asks.
 
 ```
-RAFIQ_DEMO=1 python -m api            # 127.0.0.1:8000, synthetic modules
+RAFIQ_API_SYNTHETIC=1 python -m api   # 127.0.0.1:8000, synthetic transcript and note, real services catalog
 ```
 
 | Variable | Meaning |
 |---|---|
-| `RAFIQ_DEMO=1` | use the synthetic demo modules for any module that is missing |
+| `RAFIQ_API_SYNTHETIC=1` | synthetic transcript and note; the services catalog and referral service stay real. The real transcriber refuses audio that did not go through the transcript review, and this API does not run that review yet |
+| `RAFIQ_DEMO=1` | use the synthetic demo modules for any module that is missing (as in `app.py`) |
 | `RAFIQ_AUDIO_ROOT` | folder of demo audio (default `data/sample_audio`); a visit starts from a file id, never a path |
 | `RAFIQ_AUDIT_DB` | audit database (SQLite, default `data/audit.db`) |
 | `RAFIQ_API_TOKEN` | optional shared secret: send `X-Rafiq-Token: <value>` or `Authorization: Bearer <value>`. Not a login |
@@ -29,7 +30,8 @@ Encounters live in memory (a restart forgets them); the audit log is the durable
 | `POST /api/visits/{id}/note/statements/{sid}/review` | `review_suggestion` |
 | `POST /api/visits/{id}/note/decision` | `decide_note` |
 | `GET /api/visits/{id}/referral/suggestions` | `suggest_referrals` (read-only, approved note only) |
-| `GET /api/services/search?q=` | `manual_search` (read-only) |
+| `GET /api/services/search?q=` (2 to 80 characters) | `manual_search`, plus an exact catalog code lookup (read-only) |
+| `GET /api/services/{service_id}` | `select_service`: the catalog entry with its codes (read-only) |
 | `POST /api/visits/{id}/referral` `{service_id, needs_form17, decided_by}` | `refer` |
 | `POST /api/visits/{id}/complete` | `complete_without_referral` |
 | `GET /api/visits/{id}/audit`, `GET /api/audit/verify` | `AuditLog.events`, `verify_chain` |
