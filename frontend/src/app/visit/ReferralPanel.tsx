@@ -1,9 +1,136 @@
 import { CircleCheck, Forward } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
+import { api, ApiError } from '../api/client'
 import { useText } from '../text'
-import { Alert } from '../ui'
+import { Alert, Field, inputClass } from '../ui'
 import type { VisitApi } from './VisitScreen'
+
+type Names = { name_ar: string; name_en: string; name_he: string; name_ar_source: string }
+type Service = Names & { id: string; code: string; price_A?: number | null; price_B?: number | null; price_C?: number | null }
+type Found = { status: string; results: Service[]; excluded: (Names & { id: string })[] }
+
+function ServiceNames({ service }: { service: Names }) {
+  const { t } = useText()
+  return (
+    <div className="min-w-0 break-words">
+      <p lang="ar" dir="rtl" className="font-semibold text-start">{service.name_ar} {service.name_ar_source.startsWith('machine') && <Badge tone="warning">{t('serviceMachine')}</Badge>}</p>
+      <p lang="en" dir="ltr" className="text-sm text-start">{service.name_en}</p>
+      <p lang="he" dir="rtl" className="text-sm text-start">{service.name_he}</p>
+    </div>
+  )
+}
+
+/** The doctor searches, picks a code and answers the Form 17 question. Nothing is preselected, and nothing is sent to
+ * the visit: the backend has no field for this choice yet, which the screen says. */
+function ServiceSearch() {
+  const { t, errorText } = useText()
+  const [query, setQuery] = useState('')
+  const [found, setFound] = useState<Found | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<Service | null>(null)
+  const [form17, setForm17] = useState<boolean | null>(null)
+  const q = query.trim()
+
+  useEffect(() => {
+    setFound(null)
+    setError(null)
+    setSearching(false)
+    if (q.length < 2 || chosen) return
+    let stale = false  // an answer to an earlier text is dropped
+    const timer = setTimeout(() => {
+      setSearching(true)
+      api<Found>('GET', `/services/search?q=${encodeURIComponent(q)}`)
+        .then((r) => { if (!stale) setFound(r) })
+        .catch((e) => { if (!stale) setError(e instanceof ApiError ? e.code : 'generic') })
+        .finally(() => { if (!stale) setSearching(false) })
+    }, 300)
+    return () => { stale = true; clearTimeout(timer) }
+  }, [q, chosen])
+
+  // the tariffs are asked for only after "yes"
+  useEffect(() => {
+    if (!form17 || !chosen || chosen.price_A !== undefined) return
+    let stale = false
+    api<Service>('GET', `/services/${encodeURIComponent(chosen.id)}?tariffs=true`)
+      .then((r) => { if (!stale) setChosen(r) })
+      .catch((e) => { if (!stale) setError(e instanceof ApiError ? e.code : 'generic') })
+    return () => { stale = true }
+  }, [form17, chosen])
+
+  const choose = (service: Service | null) => { setChosen(service); setForm17(null) }
+  const price = (value: number | null | undefined) =>
+    value === undefined ? '…' : value === null ? t('tariffMissing') : value === 0 ? t('tariffNone') : <bdi dir="ltr">{value} ₪</bdi>
+
+  return (
+    <div className="space-y-3" data-testid="service-search">
+      {!chosen && (
+        <>
+          <Field label={t('serviceSearch')} hint={t('serviceSearchHint')}>
+            <input type="search" dir="auto" maxLength={200} autoComplete="off" className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} />
+          </Field>
+          {searching && <p role="status" className="text-muted">{t('serviceSearching')}</p>}
+          {found?.status === 'needs_review' && <Alert tone="warning">{t('serviceReview')}</Alert>}
+          {found && found.results.length === 0 && <Alert>{t('serviceNone')}</Alert>}
+          {found && found.results.length > 0 && (
+            <ul className="max-h-96 space-y-2 overflow-y-auto">
+              {found.results.map((r) => (
+                <li key={r.id} className="flex items-start justify-between gap-3 rounded-xl border border-oat p-3">
+                  <ServiceNames service={r} />
+                  <div className="flex shrink-0 flex-col items-end gap-2">
+                    <bdi dir="ltr" className="font-mono font-bold">{r.code}</bdi>
+                    <Button onClick={() => choose(r)} aria-label={`${t('serviceChoose')} ${r.code}`}>{t('serviceChoose')}</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {found && found.excluded.length > 0 && (
+            <div className="space-y-2 text-muted"><p className="text-sm">{t('serviceExcluded')}</p>
+              <ul className="space-y-2">{found.excluded.map((r) => <li key={r.id} className="rounded-xl border border-dashed border-oat p-3"><ServiceNames service={r} /></li>)}</ul>
+            </div>
+          )}
+        </>
+      )}
+      {chosen && (
+        <div className="space-y-3">
+          <div className="space-y-2 rounded-xl border border-sage bg-sage-soft p-3">
+            <p className="text-sm text-muted">{t('serviceChosen')} · <bdi dir="ltr" className="font-mono font-bold">{chosen.code}</bdi></p>
+            <ServiceNames service={chosen} />
+            <Button onClick={() => choose(null)}>{t('serviceChange')}</Button>
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="font-semibold">{t('form17Question')}</legend>
+            <div className="flex gap-2">
+              {[true, false].map((answer) => (
+                <Button key={String(answer)} variant={form17 === answer ? 'primary' : 'secondary'} aria-pressed={form17 === answer} onClick={() => setForm17(answer)}>{t(answer ? 'yes' : 'no')}</Button>
+              ))}
+            </div>
+          </fieldset>
+          {form17 === false && <Alert tone="success">{t('serviceReady')}</Alert>}
+          {form17 === true && (
+            <>
+              <div className="space-y-2 rounded-xl border border-oat p-3">
+                <p className="text-sm font-semibold">{t('tariffsNote')}</p>
+                <dl className="grid gap-2 sm:grid-cols-3">
+                  {(['A', 'B', 'C'] as const).map((k) => (
+                    <div key={k} data-testid={`tariff-${k}`}><dt className="text-sm text-muted">{t(`tariff${k}`)}</dt><dd className="font-semibold">{price(chosen[`price_${k}`])}</dd></div>
+                  ))}
+                </dl>
+              </div>
+              <Alert tone="warning">{t('serviceSecretary')}</Alert>
+            </>
+          )}
+          {form17 !== null && <p className="text-sm text-muted">{t('serviceNotSaved')}</p>}
+        </div>
+      )}
+      {error && <Alert tone="error">{errorText(error)}</Alert>}
+    </div>
+  )
+}
 
 /** Shows only what the referral module really produced. Without the module nothing is shown as if it were real. */
 export function ReferralPanel({ ctx }: { ctx: VisitApi }) {
@@ -28,6 +155,7 @@ export function ReferralPanel({ ctx }: { ctx: VisitApi }) {
           )}
         </dl>
       )}
+      {approved && !referral && <ServiceSearch key={visit.id} />}
       {approved && (
         <div className="flex flex-wrap gap-2">
           {visit.referral_module && <Button variant="primary" disabled={ctx.busy} onClick={() => void ctx.run('POST', '/referral')}><Forward aria-hidden className="size-5 rtl:-scale-x-100" />{t('requestReferral')}</Button>}
