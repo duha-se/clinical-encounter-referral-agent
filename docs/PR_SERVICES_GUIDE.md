@@ -21,7 +21,28 @@ log. Nothing is chosen for the doctor, and there is no default Form 17 answer.
 | `a78c9b1` services_guide: referral builder | `referral.py`, `ui/referral_screen.py`, demo script, refusal texts | the two above |
 | `a56f27c` api+ui: persist selected service code | optional body of `POST /referral` | a78c9b1 |
 | `1e7abec` tests: newest referral version from the enum | belongs with c282c42 | c282c42 |
+| services_guide: ignore the note agent's opening words | plan search only | 492ca8f |
+| api+ui: suggestions from the approved plan | the endpoint and the section above the search | a56f27c |
 | docs | this text | |
+
+## Suggestions from the plan
+
+`GET /api/visits/{visit_id}/referral/suggestions` (`api/referral_suggestions.py`) reads the approved plan. The panel
+shows it above the manual search.
+
+- Per doctor statement of the plan: `statement_id`, `text` (as approved, in the note's language), `said` (the
+  transcript sentences it cites), up to 5 `candidates` (`id`, `code`, three names, `score`, `name_ar_source`,
+  `matched_term`, empty when only the meaning is similar) and `needs_review` (a service that says the opposite:
+  negation, contrast; no code, a `reason_code`, not selectable).
+- Nothing is chosen. A press is the same as picking a search result: Form 17 question, then "Prepare referral".
+- Same `doctor` dependency and visit ownership as the other visit routes (another doctor's visit: 404). An
+  unapproved note: `409 note_not_approved`. Nothing is written to the audit log, like the other read routes.
+- Without the price list: the 12 curated services only.
+
+The documentation agent currently writes only two orders (knee MRI, knee X-ray), in English or Hebrew, so those are
+what a drafted note suggests; a statement the doctor rewords reaches the whole price list. Its opening words
+("Clinician requests", "הרופא מבקש") hid every price-list candidate and are now ignored by the plan search; the
+evaluation numbers of `services_guide/evaluate.py` did not change.
 
 ## Referral schema v1.2 (Duha)
 
@@ -66,10 +87,10 @@ Dema's:
 
 | File | Change |
 | --- | --- |
-| `api/main.py` | imports `services_router` and `StrictBool`; new `ReferralBody` class; `refer` route takes the optional body; `app.include_router(services_router(doctor))` |
+| `api/main.py` | imports `services_router`, `suggestions_router` and `StrictBool`; new `ReferralBody` class; `refer` route takes the optional body; two `app.include_router(...)` lines |
 | `api/visits.py` | `Visits.refer` only: optional `service_code` and `needs_form17`, the code check, the `service_selected` audit record |
-| `frontend/src/app/visit/ReferralPanel.tsx` | search, selection, Form 17, "Prepare referral" (moved here from the bottom row), code, tariffs and next step of the stored referral; no currency sign when the copay is unknown |
-| `frontend/src/app/text.ts` | 19 new keys in three languages, one error text, two audit event names |
+| `frontend/src/app/visit/ReferralPanel.tsx` | suggestions from the plan, search, selection, Form 17, "Prepare referral" (moved here from the bottom row), code, tariffs and next step of the stored referral; no currency sign when the copay is unknown |
+| `frontend/src/app/text.ts` | 29 new keys in three languages, one error text, two audit event names |
 | `tests/e2e_react/e2e.mjs` | one assertion: it expected the referral module to be missing |
 
 Duha's and the team's:
@@ -117,8 +138,8 @@ python -m uvicorn api.main:app --host 127.0.0.1 --port 8000 --no-access-log
 
 | | `main` + the guard | this branch |
 | --- | --- | --- |
-| pytest | 1134 passed, 10 failed, 220 skipped | 1613 passed, the same 10 failed, 220 skipped |
-| vitest | 34 passed, 8 failed | 40 passed, the same 8 failed |
+| pytest | 1134 passed, 10 failed, 220 skipped | 1621 passed, the same 10 failed, 220 skipped |
+| vitest | 34 passed, 8 failed | 43 passed, the same 8 failed |
 | typecheck and build | not run | pass |
 | `tests/e2e_react/auth_e2e.mjs --lang ar` | not run | 35/35 |
 
@@ -131,6 +152,8 @@ python -m uvicorn api.main:app --host 127.0.0.1 --port 8000 --no-access-log
 - A headless Chrome run against the real backend and the real price list, Whisper replaced the same way, passed:
   invented code refused, Form 17 "no" shows "ready", "yes" shows the three tariffs and then the secretary, and
   without the CSV the curated services work. Its scripts are not in the repository.
+- A second run with a plan of two requests (knee X-ray and knee MRI) showed two separate suggestion lists, and
+  pressing one went on to Form 17 and a stored referral.
 
 ## Not tested
 
