@@ -291,7 +291,8 @@ def test_search_by_name_in_each_language_by_code_and_by_partial_typing(client):
 
     assert ids("رنين الركبة") == ["svc_mri_knee"] and ids("MRI ברך") == ["svc_mri_knee"] and ids("EEG") == ["svc_eeg"]
     assert ids("73721") == ["svc_mri_knee"] and ids("l1039") == ["svc_ct"]  # exact code, any case
-    assert ids("mamm", "candidates") == ["svc_mammography_bilat"]
+    mamm = ids("mamm", "candidates")  # the curated one first, then price-list candidates (if the list is there)
+    assert mamm[0] == "svc_mammography_bilat" and all(i.startswith("moh_") for i in mamm[1:])
     body = client.get("/api/services/search", params={"q": "73721"}).json()
     assert body["status"] == "found" and body["matches"][0]["codes"][0]["verification_status"] == "unverified"
     assert client.get("/api/services/search", params={"q": "737"}).json()["matches"] == []  # not a code prefix

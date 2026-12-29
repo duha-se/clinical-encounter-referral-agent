@@ -463,3 +463,31 @@ Agreed: **Option A**.
 * Field mapping, reason codes and P4's remaining tasks are in
   [INTEGRATION_PROPOSAL.md](INTEGRATION_PROPOSAL.md); the schema is
   `schemas/referral.schema.json` v1.2, and the changes are in [NOTE_FOR_DUHA.md](NOTE_FOR_DUHA.md).
+
+## MoH price list search (RAG)
+
+Manual search (`GET /api/services/search`) covers the 12 curated services **and** the MoH price list.
+
+**Data (local, never committed):** `services_guide/data/moh/moh_services_ar.csv` or
+`services_guide/data/moh_services_ar.csv` (or `RAFIQ_MOH_CSV`). Without it, search works on the 12 services only.
+
+```
+python -m services_guide.moh_catalog   # report: rows, unique codes, empty and zero prices
+python -m services_guide.moh_index     # once: download the model, build the vector cache (minutes on a CPU)
+```
+
+The application never downloads the model. Until it is loaded, search uses words only (`"semantic"` in the
+response says which). `RAFIQ_RAG_SEMANTIC=0` turns the embeddings off.
+
+**Rules**
+
+* Price-list results are candidates: the doctor picks. A code that is not in the loaded tables is refused.
+* The 12 curated services come first, under their manual names. Plan suggestions still use these 12 only.
+* A similarity below the threshold is not shown; no strong result gives an empty list and a message. Paraphrases
+  in other words than the list uses may therefore find nothing ("cataract surgery", "gastroscopy").
+* Contrast and negation conflicts give `needs_review`; a conflicting service is listed without its code.
+* `name_ar` of the price list is an unreviewed machine translation and is labelled on the screen.
+* Tariffs A/B/C are between institutions, not what the patient pays. They are shown only when Form 17 is needed.
+  Nothing is computed or chosen from them.
+
+The contrast word lists and the similarity threshold are team-made and not clinically validated.

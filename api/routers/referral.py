@@ -12,7 +12,8 @@ from api.routers.common import check_id, run_step
 from api.schemas import Complete, ReferralCreate
 from api.store import UnknownEncounter
 from core.orchestrator import State
-from services_guide.referral_agent import manual_search, suggest_referrals
+from services_guide import rag_search
+from services_guide.referral_agent import suggest_referrals
 from services_guide.search_tool import select_service
 
 router = APIRouter()
@@ -38,9 +39,9 @@ def referral_suggestions(encounter_id: str, services: Services = Depends(get_ser
 @router.get("/services/search")
 def search_services(q: str = Query(min_length=2, max_length=80),
                     _: Services = Depends(get_services)) -> dict[str, Any]:
-    """Names and keywords in Arabic, Hebrew or English (part of a word or a typo gives candidates), or an exact code."""
+    """The 12 curated services and the MoH price list: words or meaning give candidates; a whole code matches."""
     try:
-        return manual_search(q)
+        return rag_search.search(q)
     except ValueError:
         raise ApiError(400, "invalid_query") from None
 
@@ -50,7 +51,9 @@ def service_details(service_id: str = Path(pattern=r"^[A-Za-z0-9_-]{1,32}$"),
                     _: Services = Depends(get_services)) -> dict[str, Any]:
     """The catalog entry with its codes, for a service the doctor picked (``select_service``). Read-only."""
     try:
-        return select_service(service_id)
+        entry = select_service(service_id)
+        entry.setdefault("name_ar_source", rag_search.MANUAL_NAMES)
+        return entry
     except LookupError:
         raise ApiError(404, "unknown_service") from None
 

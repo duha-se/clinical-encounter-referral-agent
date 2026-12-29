@@ -40,3 +40,10 @@ Errors are always `{"error": <code>, "reasons": [<code>, ...]}`: codes only, nev
 409 wrong state, 400 invalid request, 404 unknown id, 422 a guardrail or module refused (or a malformed body),
 502 a module failed, 503 audit log unavailable or store full, 401 token missing or wrong.
 `decided_by` is a label, not an identity: the project has no accounts.
+
+## Services search and referral extras
+
+`GET /api/services/search?q=` returns `matches`, `candidates` and `excluded`; each result also has `code`
+(not under `excluded`), `name_ar`, `name_en`, `name_he`, `score` and `name_ar_source`. See
+`services_guide/README.md`. The encounter carries `referral_extras` (not part of the referral schema):
+see `docs/SCHEMA_PROPOSAL_RAG.md`.

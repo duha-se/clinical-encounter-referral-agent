@@ -74,6 +74,7 @@ from typing import Any, Iterable, Mapping
 from rapidfuzz import fuzz
 from rapidfuzz.distance import OSA
 
+from services_guide import moh_catalog
 from services_guide.normalization import normalize
 from services_guide.seed_services import DEFAULT_DB_PATH, SCHEMA_VERSION, check_sqlite_version
 
@@ -795,8 +796,9 @@ def search_services(query: str, catalog: Catalog | None = None) -> dict[str, Any
 def select_service(service_id: str, catalog: Catalog | None = None) -> dict[str, Any]:
     """The doctor explicitly picked a service (e.g. a manual-search candidate).
 
-    Returns the catalog entry with its codes. An unknown ``service_id`` raises
-    ``LookupError``: a service that is not in the catalog is never created.
+    Returns the catalog entry with its codes. ``moh_<code>`` is looked up in the
+    loaded price list. An unknown ``service_id`` raises ``LookupError``: a
+    service or code that is in neither is never created.
     """
     if not isinstance(service_id, str):
         raise TypeError("service_id must be a str")
@@ -804,7 +806,22 @@ def select_service(service_id: str, catalog: Catalog | None = None) -> dict[str,
     for service in catalog.services:
         if service.service_id == service_id:
             return dict(service.public(), match_type="doctor_selected")
+    if service_id.startswith(moh_catalog.SERVICE_ID_PREFIX):
+        entry = _from_price_list(service_id[len(moh_catalog.SERVICE_ID_PREFIX):], catalog)
+        if entry is not None:
+            return entry
     raise LookupError("service not found in catalog")
+
+
+def _from_price_list(code: str, catalog: Catalog) -> dict[str, Any] | None:
+    """A price-list service. A curated code is refused here: it is chosen under its own id and rules."""
+    table = moh_catalog.available_table()
+    service = table.get(code) if table else None
+    if service is None or any(c["code"] == code for s in catalog.services for c in s.codes):
+        return None
+    return {"service_id": service.service_id, "name": dict(service.name), "category": "",
+            "codes": [service.code_entry()], "name_ar_source": service.name_ar_source,
+            "match_type": "doctor_selected"}
 
 
 def match_plan(note: dict[str, Any], catalog: Catalog | None = None) -> dict[str, Any]:

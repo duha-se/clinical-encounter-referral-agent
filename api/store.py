@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from typing import Any, Iterator
 
 from core.orchestrator import Encounter
+from services_guide.referral import referral_extras
 
 MAX_ENCOUNTERS = 500
 
@@ -65,4 +66,6 @@ def view(enc: Encounter) -> dict[str, Any]:
         "transcript": copy.deepcopy(enc.transcript),
         "note": copy.deepcopy(enc.note),
         "referral": copy.deepcopy(enc.referral),
+        # Optional, derived, API-only: not part of referral.schema.json.
+        "referral_extras": referral_extras(enc.referral) if enc.referral else None,
     }

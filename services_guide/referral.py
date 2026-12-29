@@ -38,7 +38,7 @@ from typing import Any
 
 from core.orchestrator import ModuleRefusal
 from core.validate_schemas import validate
-from services_guide import referral_agent
+from services_guide import moh_catalog, referral_agent
 from services_guide.referral_agent import select_referral, suggest_referrals
 from services_guide.search_tool import default_catalog, select_service
 
@@ -51,6 +51,8 @@ SCHEMA_VERSION = "1.2"
 ASK_SECRETARY_AR = "عند السكرتيرة"
 BRING_REFERRAL_AR = "التحويلة"
 FORM17_ACTION_AR = "توجّه إلى السكرتيرة لإصدار טופס 17"
+TARIFF_LABEL_AR = "تعرفات بين المؤسسات، مش دفع المريض"
+MAX_NAME_LENGTH = 200  # referral.schema.json; a few price-list names are longer
 
 
 class ReferralRefusal(ModuleRefusal):
@@ -148,6 +150,50 @@ def _choose(note: dict[str, Any], suggestions: dict[str, Any], service_id: Any) 
 
 
 # --------------------------------------------------------------------------
+# Price-list checks and extras
+# --------------------------------------------------------------------------
+def _short(name: str) -> str:
+    return name if len(name) <= MAX_NAME_LENGTH else name[:MAX_NAME_LENGTH - 1].rstrip() + "…"
+
+
+def _known_code(code: str) -> bool:
+    """The code is in the curated catalog or in the loaded price list."""
+    table = moh_catalog.available_table()
+    if table is not None and table.get(code) is not None:
+        return True
+    return any(c["code"] == code for s in default_catalog().services for c in s.codes)
+
+
+def referral_extras(referral: dict[str, Any]) -> dict[str, Any]:
+    """What a screen shows next to a referral and ``referral.schema.json`` v1.2 cannot hold.
+
+    API-only, derived each time from the price list; never stored in the referral
+    (see docs/SCHEMA_PROPOSAL_RAG.md). The three tariffs are given only when the
+    doctor answered that Form 17 is needed. No tariff is chosen and nothing is
+    computed from them.
+    """
+    service = referral["service"]
+    code = next((c["code"] for c in service["codes"] if c["authority"] == "moh"), None)
+    table = moh_catalog.available_table()
+    listed = table.get(code) if table and code else None
+    from_list = service["service_id"].startswith(moh_catalog.SERVICE_ID_PREFIX)
+    extras: dict[str, Any] = {
+        "name_ar_source": (listed.name_ar_source if listed else moh_catalog.MACHINE_TRANSLATED)
+        if from_list else "team_manual",
+        "full_name": dict(listed.name) if from_list and listed else dict(service["name"]),
+        "tariffs": None,
+    }
+    if referral.get("needs_form17") is True and listed is not None:
+        extras["tariffs"] = {
+            "label": TARIFF_LABEL_AR,
+            "currency": "ILS",
+            "effective_date": listed.effective_date,
+            **{field: listed.prices[field] for field in moh_catalog.TARIFF_FIELDS},
+        }
+    return extras
+
+
+# --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
 def build_referral(note: dict[str, Any], transcript: dict[str, Any] | None = None, *,
@@ -165,6 +211,8 @@ def build_referral(note: dict[str, Any], transcript: dict[str, Any] | None = Non
         raise ReferralInputError("form17_answer_required")
 
     service = selection["service"]
+    if not all(_known_code(code["code"]) for code in selection["codes"]):
+        raise ReferralInputError("unknown_service")  # a code outside the loaded tables is never written
     codes = [{"authority": code["authority"].lower(), "code": code["code"],
               "verification_status": code["verification_status"]} for code in selection["codes"]]
     referral: dict[str, Any] = {
@@ -173,7 +221,7 @@ def build_referral(note: dict[str, Any], transcript: dict[str, Any] | None = Non
         "doctor_approved": False,   # the orchestrator sets the real value
         "service": {
             "service_id": service["service_id"],
-            "name": {"ar": service["name"]["ar"], "en": service["name"]["en"], "he": service["name"]["he"]},
+            "name": {lang: _short(service["name"][lang]) for lang in ("ar", "en", "he")},
             "codes": codes,
             "locations": [{"name": ASK_SECRETARY_AR, "languages": []}],
         },
