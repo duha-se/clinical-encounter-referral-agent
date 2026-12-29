@@ -26,7 +26,10 @@ import argparse
 import json
 import os
 import platform
-import resource
+try:
+    import resource  # Unix only
+except ImportError:  # Windows
+    resource = None
 import sys
 import time
 from pathlib import Path
@@ -56,6 +59,8 @@ EXTRA_OPTIONS = {name: {"hallucination_silence_threshold": 2.0} for name in CONF
 
 
 def rss_mb() -> float:
+    if resource is None:
+        return 0.0  # peak memory is not measured on Windows
     r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return round(r / (1024 * 1024) if platform.system() == "Darwin" else r / 1024, 1)
 

@@ -29,7 +29,10 @@ import argparse
 import json
 import os
 import platform
-import resource
+try:
+    import resource  # Unix only
+except ImportError:  # Windows
+    resource = None
 import sys
 import time
 from datetime import datetime, timezone
@@ -88,6 +91,8 @@ def enable_mps_word_timestamps() -> None:
 
 def peak_rss_mb() -> float:
     # On macOS ru_maxrss is reported in bytes (on Linux, kilobytes).
+    if resource is None:
+        return 0.0  # peak memory is not measured on Windows
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     divisor = 1024 * 1024 if sys.platform == "darwin" else 1024
     return round(rss / divisor, 1)

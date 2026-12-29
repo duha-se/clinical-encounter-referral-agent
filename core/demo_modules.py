@@ -40,7 +40,7 @@ def demo_draft_note(transcript: dict[str, Any]) -> dict[str, Any]:
 
 def demo_build_referral(note: dict[str, Any], transcript: dict[str, Any]) -> dict[str, Any]:
     return {
-        "schema_version": "1.1",
+        "schema_version": "1.2",
         "encounter_id": note["encounter_id"],
         "doctor_approved": False,  # the orchestrator sets the real value
         "service": {

@@ -1,0 +1,18 @@
+{
+  "_about": "Tuning of the plan suggestions (plan_search.py). Every switch was measured with services_guide/evaluate.py; see docs/RAG_EVALUATION.md.",
+  "split_phrases": true,
+  "synonyms": true,
+  "rerank": true,
+  "relative_cutoff": true,
+  "semantic_only": false,
+  "max_candidates": 5,
+  "weights": {"similarity": 0.35, "words": 0.3, "name": 0.35, "curated_boost": 0.05},
+  "similarity_floor": 0.8,
+  "similarity_span": 0.15,
+  "relative_delta": 0.05,
+  "filler_words": "refer referral referred for to the a an of send please do perform order book schedule new today tomorrow soon need needs needed test tests exam examination check scan and also with without هنا تحويلة تحويل نحولك بحولك حولناك بدنا بدي نعمل لازم تعمل يعمل عمل لعمل طلب اطلب فحص فحوصات اليوم بكرا كمان و عند الى على في من مع بدون להפנות הפניה הפנייה לבצע ביצוע נבצע בדיקה בדיקת בדיקות היום מחר דחוף גם ו של את עם ל ה ב",
+  "urgency_phrases": ["not urgent", "non urgent", "مش مستعجل", "غير مستعجل", "مش مستعجلة", "לא דחוף"],
+  "negation_phrases": ["no need", "not needed", "no indication", "ما في داعي", "ما في حاجة", "مش لازم", "مش ضروري", "ما بدنا", "ما يلزم", "אין צורך", "לא צריך", "לא נדרש"],
+  "not_requests": ["follow up", "followup", "return", "continue", "rest", "fluids", "explained", "advised", "متابعة", "مراجعة", "ارجع", "ترجع", "راحة", "استمرار", "מעקב", "להמשיך", "לחזור", "הוסבר", "מנוחה"],
+  "never_suggest": ["reporting only", "additional charge", "inpatient day", "additional views", "punch card", "follow up service", "follow up code"]
+}

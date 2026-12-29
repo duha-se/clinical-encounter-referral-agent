@@ -6,13 +6,14 @@ from core.demo_flow import DEMO_AUDIO, STEPS, DemoRun, ensure_demo_audio
 from core.orchestrator import State
 from core.validate_schemas import check_consistency
 from i18n.loader import LANGUAGES, load_catalog
+from services_guide.referral import build_referral
 from tests.harness import OrchestratorTestCase
 
 
 class DemoFlowTests(OrchestratorTestCase):
     def demo_orch(self, **overrides):
         modules = dict(transcriber=demo_modules.demo_transcribe, drafter=demo_modules.demo_draft_note,
-                       referrals=demo_modules.demo_build_referral)
+                       referrals=build_referral)  # the real module: it never picks a service for the doctor
         modules.update(overrides)
         return self.build(**modules)
 
@@ -26,7 +27,7 @@ class DemoFlowTests(OrchestratorTestCase):
             self.assertTrue(run.advance().as_expected)
         self.assertTrue(run.finished)
         self.assertEqual(run.skipped, {"review_suggestion"})
-        self.assertEqual(run.encounter.state, State.REFERRAL_READY)
+        self.assertEqual(run.encounter.state, State.NOTE_APPROVED)
 
     def test_full_run_with_the_demo_modules(self):
         run = DemoRun(self.demo_orch(), "dr.demo")
@@ -36,10 +37,12 @@ class DemoFlowTests(OrchestratorTestCase):
         self.assertTrue(all(o.as_expected for o in outcomes))
         self.assertEqual([o.step.id for o in outcomes], [s.id for s in STEPS])
         self.assertEqual([o.result.ok for o in outcomes], [s.expect_ok for s in STEPS])
-        self.assertEqual(run.encounter.state, State.REFERRAL_READY)
-        self.assertEqual(check_consistency(run.encounter.transcript, run.encounter.note, run.encounter.referral), [])
+        # The last step is blocked on purpose: the doctor chooses the service on the Referral page, so nothing is created here.
+        self.assertEqual(run.encounter.state, State.NOTE_APPROVED)
+        self.assertIsNone(run.encounter.referral)
+        self.assertEqual(check_consistency(run.encounter.transcript, run.encounter.note, None), [])
 
-    def test_the_two_blocked_steps_show_the_right_reasons(self):
+    def test_the_three_blocked_steps_show_the_right_reasons(self):
         run = DemoRun(self.demo_orch(), "dr.demo")
         reasons = {}
         while not run.finished:
@@ -47,7 +50,8 @@ class DemoFlowTests(OrchestratorTestCase):
             if not outcome.step.expect_ok:
                 reasons[outcome.step.id] = outcome.result.reasons
         self.assertEqual(reasons, {"start_without_consent": ("consent_required",),
-                                   "approve_too_early": ("low_confidence_uncorrected", "suggestions_unreviewed")})
+                                   "approve_too_early": ("low_confidence_uncorrected", "suggestions_unreviewed"),
+                                   "issue_referral": ("form17_answer_required",)})
 
     def test_audit_trail_of_a_full_run(self):
         run = DemoRun(self.demo_orch(), "dr.demo")
@@ -55,7 +59,7 @@ class DemoFlowTests(OrchestratorTestCase):
             run.advance()
         types = self.event_types(run.encounter_id)
         for expected in ("step_rejected", "consent_recorded", "transcript_created", "note_drafted", "guardrail_blocked",
-                         "segment_corrected", "note_invalidated", "suggestion_reviewed", "note_approved", "referral_created"):
+                         "segment_corrected", "note_invalidated", "suggestion_reviewed", "note_approved", "module_refused"):
             self.assertIn(expected, types)
         approved = next(e for e in self.audit.events(run.encounter_id) if e.event_type == "note_approved")
         self.assertEqual(approved.actor, "dr.demo")

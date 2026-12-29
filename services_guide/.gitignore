@@ -1,0 +1,4 @@
+# Local data is not committed (embedding cache, the Ministry's .xlsx files). The one exception is the translated
+# price list, see MOH_DATA.md.
+data/*
+!data/moh_services_ar.csv
