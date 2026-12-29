@@ -29,6 +29,7 @@ from api import visits as v
 from api.google import GoogleOidc, OidcError, pkce_pair
 from api.mailer import Mailer, SmtpConfig
 from api.security import Accounts, AuthError, _sha
+from api.services_search import create_router as services_router
 from api.store import Store
 
 log = logging.getLogger("rafiq.api")
@@ -523,6 +524,8 @@ def create_app(services: Services | None = None, *, serve_frontend: bool = True)
     @app.post("/api/visits/{visit_id}/complete")
     def complete(visit_id: str, request: Request, doc: dict = Depends(doctor)):
         return act(visit_id, request, doc, lambda rt: svc().visits.complete(rt, doc))
+
+    app.include_router(services_router(doctor))  # service search (services_guide)
 
     # ------------------------------------------------------------ audit (read from the real, hash-chained log)
     @app.get("/api/audit")
