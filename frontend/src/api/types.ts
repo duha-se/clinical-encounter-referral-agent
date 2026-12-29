@@ -92,6 +92,10 @@ export interface CatalogService {
   /** Price-list fields. ``machine_unreviewed`` means the Arabic name is a machine translation. */
   code?: string
   name_ar_source?: string
+  /** A price-list suggestion for the plan: its score and the words that matched. */
+  candidate?: boolean
+  score?: number
+  matched_term?: string
 }
 
 export interface SearchResult {

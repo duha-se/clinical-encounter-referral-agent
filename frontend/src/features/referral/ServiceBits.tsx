@@ -70,6 +70,13 @@ export function ServiceCard({
     <li className="space-y-2 rounded-xl border border-oat p-3">
       <ServiceNamesView names={service.name} arSource={service.name_ar_source} />
       <ServiceSummary service={service} />
+      {service.candidate && (
+        <p className="text-sm text-muted">
+          {service.matched_term ? <>{t('rfMatched')}: <bdi>{service.matched_term}</bdi></> : t('rfSimilar')}
+          {' · '}
+          {t('rfScore')}: <bdi dir="ltr">{service.score?.toFixed(2)}</bdi>
+        </p>
+      )}
       <Button
         variant={chosen ? 'primary' : 'secondary'}
         aria-pressed={chosen}

@@ -2,7 +2,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
-import { ApiFailure, createClient } from './api/client'
+import { ApiFailure, createClient, type ApiClient } from './api/client'
+import type { Suggestions } from './api/types'
 import { translations } from './i18n/translations'
 import { fakeApi, MAMMO, MRI } from './test/fakeApi'
 
@@ -219,6 +220,25 @@ describe('referral: the doctor\'s flow', () => {
 })
 
 describe('referral: a price-list service', () => {
+  it('shows why a plan candidate appeared, with its score and the machine-translation label, preselecting none', async () => {
+    const { fake, user } = await approvedVisit()
+    const real = fake.client.suggestions
+    ;(fake.client as ApiClient).suggestions = async () => {
+      const data: Suggestions = await real()
+      data.items[0]!.suggestions.push({
+        service_id: 'moh_43235', name: { ar: 'تنظير علوي', he: 'אנדוסקופיה', en: 'UGI endoscopy' }, category: '',
+        candidate: true, score: 0.62, matched_term: 'gastroscopy', name_ar_source: 'machine_unreviewed',
+      })
+      return data
+    }
+    await user.click(button(en.toReferral))
+    const suggested = within(await screen.findByRole('region', { name: en.rfSuggestedTitle }))
+    expect(await suggested.findByText('gastroscopy')).toBeTruthy()
+    expect(suggested.getByText('0.62')).toBeTruthy()
+    expect(suggested.getByText(en.rfMachineName)).toBeTruthy()
+    expect(screen.queryByRole('region', { name: en.rfSelectedTitle })).toBeNull()
+  })
+
   it('labels the machine-translated name and shows the tariffs between institutions only for Form 17', async () => {
     const { fake, user } = await approvedVisit()
     const real = fake.client.createReferral
