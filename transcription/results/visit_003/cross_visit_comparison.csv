@@ -1,0 +1,9 @@
+﻿prediction,visit,wer_raw,cer_raw,wer_normalized,cer_normalized,substitutions,deletions,insertions,hits,reference_words,medical_terms_preserved,medical_terms_total,medical_terms_meaning_changed,device,audio_duration_s,transcribe_s_first,rtf_first
+whisper_turbo,visit_001,0.1963,0.0474,0.1589,0.0365,15,0,2,92,107,13,16,0,cpu,49.613,22.725,0.458
+whisper_turbo,visit_002,0.2868,0.0956,0.2721,0.0902,31,2,4,103,136,12,22,0,cpu,46.847,30.097,0.6424
+whisper_turbo,visit_003,0.245,0.067,0.205,0.0574,34,4,3,162,200,24,33,0,cpu,92.868,42.142,0.4538
+whisper_turbo,POOLED,,,0.2144,0.063,80,6,9,357,443,49,71,,,,,
+whisper_large_v3,visit_001,0.3551,0.0931,0.1682,0.0474,16,0,2,91,107,13,16,0,cpu,49.613,100.396,2.0236
+whisper_large_v3,visit_002,0.2132,0.0781,0.2132,0.0754,26,2,1,108,136,13,22,0,cpu,46.847,124.228,2.6518
+whisper_large_v3,visit_003,0.39,0.0961,0.195,0.0497,34,3,2,163,200,22,33,0,cpu,92.868,190.359,2.0498
+whisper_large_v3,POOLED,,,0.1941,0.0574,76,5,5,362,443,48,71,,,,,

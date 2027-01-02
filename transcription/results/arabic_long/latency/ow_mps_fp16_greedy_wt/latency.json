@@ -1,0 +1,110 @@
+{
+ "config": "ow_mps_fp16_greedy_wt",
+ "runtime": "ow",
+ "device_requested": "mps",
+ "device_used": "mps:0",
+ "fp16": true,
+ "decoding": "greedy",
+ "word_timestamps": true,
+ "options": {
+  "language": "ar",
+  "task": "transcribe",
+  "word_timestamps": true,
+  "fp16": true,
+  "verbose": null
+ },
+ "load_seconds": 2.885,
+ "process_start_to_model_ready_seconds": 3.329,
+ "runtime_workarounds": [
+  "whisper.timing.dtw computed on CPU (float64 not supported on MPS)"
+ ],
+ "files": [
+  {
+   "audio": "data/sample_audio/arabic_synthetic/ar_long_01/full_visit.wav",
+   "stem": "ar_long_01",
+   "duration_seconds": 590.0,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": true,
+     "decode_seconds": 0.129,
+     "asr_seconds": 53.286,
+     "segmentation_ms": 32.35,
+     "guardrails_ms": 97.75,
+     "total_seconds": 53.545,
+     "total_with_load_seconds": 56.43,
+     "rtf_asr": 0.0903,
+     "rtf_total": 0.0908,
+     "segments": 147,
+     "units": 143,
+     "warnings": 140
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.096,
+     "asr_seconds": 52.439,
+     "segmentation_ms": 26.14,
+     "guardrails_ms": 81.05,
+     "total_seconds": 52.643,
+     "total_with_load_seconds": 52.643,
+     "rtf_asr": 0.0889,
+     "rtf_total": 0.0892,
+     "segments": 147,
+     "units": 143,
+     "warnings": 140
+    }
+   ],
+   "outputs_identical_across_runs": true
+  },
+  {
+   "audio": "data/sample_audio/arabic_synthetic/ar_long_02/full_visit.wav",
+   "stem": "ar_long_02",
+   "duration_seconds": 279.317,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.063,
+     "asr_seconds": 24.506,
+     "segmentation_ms": 15.38,
+     "guardrails_ms": 37.37,
+     "total_seconds": 24.622,
+     "total_with_load_seconds": 24.622,
+     "rtf_asr": 0.0877,
+     "rtf_total": 0.0881,
+     "segments": 70,
+     "units": 68,
+     "warnings": 50
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.063,
+     "asr_seconds": 24.483,
+     "segmentation_ms": 15.28,
+     "guardrails_ms": 37.44,
+     "total_seconds": 24.598,
+     "total_with_load_seconds": 24.598,
+     "rtf_asr": 0.0877,
+     "rtf_total": 0.0881,
+     "segments": 70,
+     "units": 68,
+     "warnings": 50
+    }
+   ],
+   "outputs_identical_across_runs": true
+  }
+ ],
+ "peak_rss_mb": 5191.1,
+ "gpu_peak_mb": 5273.7,
+ "environment": {
+  "python": "3.12.16",
+  "machine": "arm64",
+  "chip": "Apple M5"
+ }
+}

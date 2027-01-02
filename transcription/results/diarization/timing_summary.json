@@ -1,0 +1,64 @@
+{
+ "note": "Whisper times were measured earlier on AC power; diarization times were measured 2026-12-18 on battery (CPU, SpeechBrain ECAPA, model already loaded; first load 0.8 s once per process). A full 10-minute pipeline run on AC with speaker identification is still to be done.",
+ "target_seconds": 40,
+ "max_seconds": 60,
+ "rows": [
+  {
+   "recording": "en: visit_010 (582 s)",
+   "audio_seconds": 582.1,
+   "whisper_seconds_ac": [
+    117,
+    146
+   ],
+   "whisper_source": "FINAL_ASR_EVALUATION_REPORT_AR.md section 12.5 (range over the EN ~10 min runs)",
+   "diarization_seconds": 3.45,
+   "total_seconds_estimate": [
+    120.5,
+    149.4
+   ],
+   "diarization_share_percent": 2.9,
+   "meets_60s": false
+  },
+  {
+   "recording": "ar: ar_long_01 (590 s)",
+   "audio_seconds": 590.0,
+   "whisper_seconds_ac": [
+    125.3,
+    125.3
+   ],
+   "whisper_source": "transcription/results/arabic_long/arabic_long_summary.json",
+   "diarization_seconds": 3.89,
+   "total_seconds_estimate": [
+    129.2,
+    129.2
+   ],
+   "diarization_share_percent": 3.0,
+   "meets_60s": false
+  },
+  {
+   "recording": "he: longest scenario",
+   "audio_seconds": 570.0,
+   "whisper_seconds_ac": [
+    133,
+    133
+   ],
+   "whisper_source": "FINAL_ASR_EVALUATION_REPORT_AR.md (Hebrew production run)",
+   "diarization_seconds": 3.01,
+   "total_seconds_estimate": [
+    136.0,
+    136.0
+   ],
+   "diarization_share_percent": 2.2,
+   "meets_60s": false
+  }
+ ],
+ "measured_end_to_end": {
+  "scenario": "arabic_synthetic/e2e_knee_01",
+  "audio_seconds": 43.336,
+  "processing_seconds": 14.14,
+  "asr_seconds": 12.698,
+  "diarization_seconds": 0.861,
+  "power": "battery",
+  "file": "e2e_arabic_synthetic_e2e_knee_01_corrected_1797625842.json"
+ }
+}

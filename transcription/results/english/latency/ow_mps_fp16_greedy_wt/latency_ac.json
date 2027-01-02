@@ -1,0 +1,69 @@
+{
+ "config": "ow_mps_fp16_greedy_wt",
+ "runtime": "ow",
+ "device_requested": "mps",
+ "device_used": "mps:0",
+ "fp16": true,
+ "decoding": "greedy",
+ "word_timestamps": true,
+ "options": {
+  "language": "en",
+  "task": "transcribe",
+  "word_timestamps": true,
+  "fp16": true,
+  "verbose": null
+ },
+ "load_seconds": 2.898,
+ "process_start_to_model_ready_seconds": 3.361,
+ "runtime_workarounds": [
+  "whisper.timing.dtw computed on CPU (float64 not supported on MPS)"
+ ],
+ "files": [
+  {
+   "audio": "data/sample_audio/excerpts/visit_010_480s/audio.wav",
+   "stem": "visit_010_480s",
+   "duration_seconds": 483.18,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": true,
+     "decode_seconds": 0.125,
+     "asr_seconds": 57.026,
+     "segmentation_ms": null,
+     "guardrails_ms": null,
+     "total_seconds": 57.151,
+     "total_with_load_seconds": 60.049,
+     "rtf_asr": 0.118,
+     "rtf_total": 0.1183,
+     "segments": 119,
+     "pipeline_error": "TranscriptValidationError: Transcript validation failed:\n  - seg_0226: segments not in time order (after seg_0225)"
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.089,
+     "asr_seconds": 54.515,
+     "segmentation_ms": 22.09,
+     "guardrails_ms": 99.87,
+     "total_seconds": 54.726,
+     "total_with_load_seconds": 54.726,
+     "rtf_asr": 0.1128,
+     "rtf_total": 0.1133,
+     "segments": 108,
+     "units": 216,
+     "warnings": 211
+    }
+   ],
+   "outputs_identical_across_runs": false
+  }
+ ],
+ "peak_rss_mb": 5190.9,
+ "gpu_peak_mb": 5281.7,
+ "environment": {
+  "python": "3.12.16",
+  "machine": "arm64",
+  "chip": "Apple M5"
+ }
+}

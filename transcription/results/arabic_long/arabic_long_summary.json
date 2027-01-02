@@ -1,0 +1,75 @@
+{
+ "note": "SYNTHETIC TTS speech (macOS say, voice Majed: Modern Standard Arabic voice reading a Palestinian-dialect script). Not human speech; results do not establish human-speech or clinical accuracy. References = scripts given to the synthesizer.",
+ "scenarios": {
+  "ar_long_01": [
+   {
+    "scenario": "ar_long_01",
+    "audio_s": 590.0,
+    "config": "turbo CPU FP32 beam5 (baseline)",
+    "wer_norm": 0.183,
+    "cer_norm": 0.0455,
+    "terms": "16/27",
+    "seconds_incl_load": 209.1,
+    "within_40s": false,
+    "within_60s": false
+   },
+   {
+    "scenario": "ar_long_01",
+    "audio_s": 590.0,
+    "config": "turbo MPS FP32 beam5 (production)",
+    "wer_norm": 0.183,
+    "cer_norm": 0.0455,
+    "terms": "16/27",
+    "seconds_incl_load": 125.3,
+    "within_40s": false,
+    "within_60s": false
+   },
+   {
+    "scenario": "ar_long_01",
+    "audio_s": 590.0,
+    "config": "turbo MPS FP16 greedy (candidate)",
+    "wer_norm": 0.1806,
+    "cer_norm": 0.0423,
+    "terms": "18/27",
+    "seconds_incl_load": 56.43,
+    "within_40s": false,
+    "within_60s": true
+   }
+  ],
+  "ar_long_02": [
+   {
+    "scenario": "ar_long_02",
+    "audio_s": 279.317,
+    "config": "turbo CPU FP32 beam5 (baseline)",
+    "wer_norm": 0.1702,
+    "cer_norm": 0.0406,
+    "terms": "7/17",
+    "seconds_incl_load": 99.0,
+    "within_40s": false,
+    "within_60s": false
+   },
+   {
+    "scenario": "ar_long_02",
+    "audio_s": 279.317,
+    "config": "turbo MPS FP32 beam5 (production)",
+    "wer_norm": 0.1702,
+    "cer_norm": 0.0406,
+    "terms": "7/17",
+    "seconds_incl_load": 60.4,
+    "within_40s": false,
+    "within_60s": false
+   },
+   {
+    "scenario": "ar_long_02",
+    "audio_s": 279.317,
+    "config": "turbo MPS FP16 greedy (candidate)",
+    "wer_norm": 0.1545,
+    "cer_norm": 0.0361,
+    "terms": "8/17",
+    "seconds_incl_load": 24.622,
+    "within_40s": true,
+    "within_60s": true
+   }
+  ]
+ }
+}

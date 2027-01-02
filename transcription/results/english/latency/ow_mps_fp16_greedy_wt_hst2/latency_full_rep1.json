@@ -1,0 +1,231 @@
+{
+ "config": "ow_mps_fp16_greedy_wt_hst2",
+ "runtime": "ow",
+ "device_requested": "mps",
+ "device_used": "mps:0",
+ "fp16": true,
+ "decoding": "greedy",
+ "word_timestamps": true,
+ "options": {
+  "language": "en",
+  "task": "transcribe",
+  "word_timestamps": true,
+  "fp16": true,
+  "verbose": null,
+  "hallucination_silence_threshold": 2.0
+ },
+ "load_seconds": 3.346,
+ "process_start_to_model_ready_seconds": 3.779,
+ "runtime_workarounds": [
+  "whisper.timing.dtw computed on CPU (float64 not supported on MPS)"
+ ],
+ "files": [
+  {
+   "audio": "data/sample_audio/visit_004/full_visit.wav",
+   "stem": "visit_004",
+   "duration_seconds": 563.34,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": true,
+     "decode_seconds": 0.125,
+     "asr_seconds": 51.876,
+     "segmentation_ms": 30.64,
+     "guardrails_ms": 114.09,
+     "total_seconds": 52.145,
+     "total_with_load_seconds": 55.491,
+     "rtf_asr": 0.0921,
+     "rtf_total": 0.0926,
+     "segments": 148,
+     "units": 199,
+     "warnings": 166
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.096,
+     "asr_seconds": 52.366,
+     "segmentation_ms": 24.1,
+     "guardrails_ms": 97.53,
+     "total_seconds": 52.584,
+     "total_with_load_seconds": 52.584,
+     "rtf_asr": 0.093,
+     "rtf_total": 0.0933,
+     "segments": 148,
+     "units": 199,
+     "warnings": 166
+    }
+   ],
+   "outputs_identical_across_runs": true
+  },
+  {
+   "audio": "data/sample_audio/visit_007/full_visit.wav",
+   "stem": "visit_007",
+   "duration_seconds": 541.56,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.096,
+     "asr_seconds": 73.62,
+     "segmentation_ms": 28.67,
+     "guardrails_ms": 128.92,
+     "total_seconds": 73.873,
+     "total_with_load_seconds": 73.873,
+     "rtf_asr": 0.1359,
+     "rtf_total": 0.1364,
+     "segments": 148,
+     "units": 285,
+     "warnings": 231
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.099,
+     "asr_seconds": 71.149,
+     "segmentation_ms": 27.89,
+     "guardrails_ms": 130.37,
+     "total_seconds": 71.406,
+     "total_with_load_seconds": 71.406,
+     "rtf_asr": 0.1314,
+     "rtf_total": 0.1319,
+     "segments": 148,
+     "units": 285,
+     "warnings": 231
+    }
+   ],
+   "outputs_identical_across_runs": true
+  },
+  {
+   "audio": "data/sample_audio/visit_009/full_visit.wav",
+   "stem": "visit_009",
+   "duration_seconds": 432.24,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.088,
+     "asr_seconds": 34.856,
+     "segmentation_ms": 17.17,
+     "guardrails_ms": 71.47,
+     "total_seconds": 35.033,
+     "total_with_load_seconds": 35.033,
+     "rtf_asr": 0.0806,
+     "rtf_total": 0.081,
+     "segments": 87,
+     "units": 145,
+     "warnings": 92
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.088,
+     "asr_seconds": 35.313,
+     "segmentation_ms": 16.86,
+     "guardrails_ms": 72.88,
+     "total_seconds": 35.49,
+     "total_with_load_seconds": 35.49,
+     "rtf_asr": 0.0817,
+     "rtf_total": 0.0821,
+     "segments": 87,
+     "units": 145,
+     "warnings": 92
+    }
+   ],
+   "outputs_identical_across_runs": true
+  },
+  {
+   "audio": "data/sample_audio/visit_010/full_visit.wav",
+   "stem": "visit_010",
+   "duration_seconds": 582.12,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.106,
+     "asr_seconds": 50.865,
+     "segmentation_ms": 25.92,
+     "guardrails_ms": 114.42,
+     "total_seconds": 51.111,
+     "total_with_load_seconds": 51.111,
+     "rtf_asr": 0.0874,
+     "rtf_total": 0.0878,
+     "segments": 126,
+     "units": 242,
+     "warnings": 221
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.106,
+     "asr_seconds": 70.516,
+     "segmentation_ms": 27.41,
+     "guardrails_ms": 117.57,
+     "total_seconds": 70.768,
+     "total_with_load_seconds": 70.768,
+     "rtf_asr": 0.1211,
+     "rtf_total": 0.1216,
+     "segments": 159,
+     "units": 263,
+     "warnings": 235
+    }
+   ],
+   "outputs_identical_across_runs": false
+  },
+  {
+   "audio": "data/sample_audio/visit_011/full_visit.wav",
+   "stem": "visit_011",
+   "duration_seconds": 445.62,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.096,
+     "asr_seconds": 42.091,
+     "segmentation_ms": 17.34,
+     "guardrails_ms": 82.26,
+     "total_seconds": 42.287,
+     "total_with_load_seconds": 42.287,
+     "rtf_asr": 0.0945,
+     "rtf_total": 0.0949,
+     "segments": 71,
+     "units": 176,
+     "warnings": 98
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.094,
+     "asr_seconds": 43.589,
+     "segmentation_ms": 17.5,
+     "guardrails_ms": 80.27,
+     "total_seconds": 43.781,
+     "total_with_load_seconds": 43.781,
+     "rtf_asr": 0.0978,
+     "rtf_total": 0.0982,
+     "segments": 70,
+     "units": 173,
+     "warnings": 92
+    }
+   ],
+   "outputs_identical_across_runs": false
+  }
+ ],
+ "peak_rss_mb": 5191.2,
+ "gpu_peak_mb": 5285.7,
+ "environment": {
+  "python": "3.12.16",
+  "machine": "arm64",
+  "chip": "Apple M5"
+ }
+}

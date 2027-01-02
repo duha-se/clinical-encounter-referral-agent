@@ -1,0 +1,152 @@
+{
+ "config": "ow_mps_fp32_beam5_wt",
+ "runtime": "ow",
+ "device_requested": "mps",
+ "device_used": "mps:0",
+ "fp16": false,
+ "decoding": "beam 5",
+ "word_timestamps": true,
+ "options": {
+  "language": "en",
+  "task": "transcribe",
+  "word_timestamps": true,
+  "fp16": false,
+  "verbose": null,
+  "beam_size": 5,
+  "best_of": 5
+ },
+ "load_seconds": 3.708,
+ "process_start_to_model_ready_seconds": 4.279,
+ "runtime_workarounds": [
+  "whisper.timing.dtw computed on CPU (float64 not supported on MPS)"
+ ],
+ "files": [
+  {
+   "audio": "data/sample_audio/visit_004/full_visit.wav",
+   "stem": "visit_004",
+   "duration_seconds": 563.34,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": true,
+     "decode_seconds": 0.135,
+     "asr_seconds": 98.307,
+     "segmentation_ms": 29.01,
+     "guardrails_ms": 109.9,
+     "total_seconds": 98.581,
+     "total_with_load_seconds": 102.29,
+     "rtf_asr": 0.1745,
+     "rtf_total": 0.175,
+     "segments": 106,
+     "units": 188,
+     "warnings": 120
+    }
+   ],
+   "outputs_identical_across_runs": true
+  },
+  {
+   "audio": "data/sample_audio/visit_007/full_visit.wav",
+   "stem": "visit_007",
+   "duration_seconds": 541.56,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.102,
+     "asr_seconds": 125.203,
+     "segmentation_ms": 36.68,
+     "guardrails_ms": 123.06,
+     "total_seconds": 125.465,
+     "total_with_load_seconds": 125.465,
+     "rtf_asr": 0.2312,
+     "rtf_total": 0.2317,
+     "segments": 250,
+     "units": 253,
+     "warnings": 141
+    }
+   ],
+   "outputs_identical_across_runs": true
+  },
+  {
+   "audio": "data/sample_audio/visit_009/full_visit.wav",
+   "stem": "visit_009",
+   "duration_seconds": 432.24,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.089,
+     "asr_seconds": 79.377,
+     "segmentation_ms": 15.98,
+     "guardrails_ms": 64.31,
+     "total_seconds": 79.545,
+     "total_with_load_seconds": 79.545,
+     "rtf_asr": 0.1836,
+     "rtf_total": 0.184,
+     "segments": 56,
+     "units": 54,
+     "warnings": 144
+    }
+   ],
+   "outputs_identical_across_runs": true
+  },
+  {
+   "audio": "data/sample_audio/visit_010/full_visit.wav",
+   "stem": "visit_010",
+   "duration_seconds": 582.12,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.112,
+     "asr_seconds": 117.106,
+     "segmentation_ms": 27.16,
+     "guardrails_ms": 122.86,
+     "total_seconds": 117.368,
+     "total_with_load_seconds": 117.368,
+     "rtf_asr": 0.2012,
+     "rtf_total": 0.2016,
+     "segments": 106,
+     "units": 237,
+     "warnings": 203
+    }
+   ],
+   "outputs_identical_across_runs": true
+  },
+  {
+   "audio": "data/sample_audio/visit_011/full_visit.wav",
+   "stem": "visit_011",
+   "duration_seconds": 445.62,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.097,
+     "asr_seconds": 82.082,
+     "segmentation_ms": 21.03,
+     "guardrails_ms": 82.05,
+     "total_seconds": 82.282,
+     "total_with_load_seconds": 82.282,
+     "rtf_asr": 0.1842,
+     "rtf_total": 0.1846,
+     "segments": 119,
+     "units": 184,
+     "warnings": 85
+    }
+   ],
+   "outputs_identical_across_runs": true
+  }
+ ],
+ "peak_rss_mb": 3385.8,
+ "gpu_peak_mb": 6397.7,
+ "environment": {
+  "python": "3.12.16",
+  "machine": "arm64",
+  "chip": "Apple M5"
+ }
+}

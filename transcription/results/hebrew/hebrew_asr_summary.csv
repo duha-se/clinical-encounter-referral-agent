@@ -1,0 +1,21 @@
+﻿config,scenario,wer_norm,cer_norm,terms,seconds_incl_load,audio_s
+turbo CPU FP32 beam5 (baseline),scenario_01,0.0793,0.0234,14/18,131.58,312.307
+turbo CPU FP32 beam5 (baseline),scenario_02,0.0767,0.021,16/22,117.91,290.812
+turbo CPU FP32 beam5 (baseline),scenario_03,0.0569,0.0135,16/19,121.58,283.182
+turbo CPU FP32 beam5 (baseline),scenario_04,0.1341,0.0288,10/21,121.06,283.744
+turbo CPU FP32 beam5 (baseline),scenario_05,0.0874,0.0244,16/23,216.24,570.0
+turbo MPS FP32 beam5 (production),scenario_01,0.0793,0.0234,14/18,83.91,312.307
+turbo MPS FP32 beam5 (production),scenario_02,0.0767,0.021,16/22,75.96,290.812
+turbo MPS FP32 beam5 (production),scenario_03,0.0569,0.0135,16/19,76.55,283.182
+turbo MPS FP32 beam5 (production),scenario_04,0.1341,0.0288,10/21,77.17,283.744
+turbo MPS FP32 beam5 (production),scenario_05,0.0874,0.0244,16/23,132.71,570.0
+large-v3 MPS FP32 beam5,scenario_01,0.0728,0.0251,14/18,210.77,312.307
+large-v3 MPS FP32 beam5,scenario_02,0.0835,0.0276,18/22,190.83,290.812
+large-v3 MPS FP32 beam5,scenario_03,0.0734,0.0227,15/19,188.03,283.182
+large-v3 MPS FP32 beam5,scenario_04,0.1322,0.0392,14/21,217.41,283.744
+large-v3 MPS FP32 beam5,scenario_05,0.1131,0.056,15/23,325.12,570.0
+turbo MPS FP16 greedy (candidate),scenario_01,0.0809,0.0228,14/18,37.698,312.307
+turbo MPS FP16 greedy (candidate),scenario_02,0.0784,0.0203,17/22,32.239,290.812
+turbo MPS FP16 greedy (candidate),scenario_03,0.0587,0.0191,17/19,32.909,283.182
+turbo MPS FP16 greedy (candidate),scenario_04,0.1322,0.0288,12/21,31.375,283.744
+turbo MPS FP16 greedy (candidate),scenario_05,0.0935,0.0256,16/23,57.371,570.0

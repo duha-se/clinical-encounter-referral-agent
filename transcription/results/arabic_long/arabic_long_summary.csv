@@ -1,0 +1,7 @@
+﻿scenario,audio_s,config,wer_norm,cer_norm,terms,seconds_incl_load,within_40s,within_60s
+ar_long_01,590.0,turbo CPU FP32 beam5 (baseline),0.183,0.0455,16/27,209.1,False,False
+ar_long_01,590.0,turbo MPS FP32 beam5 (production),0.183,0.0455,16/27,125.3,False,False
+ar_long_01,590.0,turbo MPS FP16 greedy (candidate),0.1806,0.0423,18/27,56.43,False,True
+ar_long_02,279.317,turbo CPU FP32 beam5 (baseline),0.1702,0.0406,7/17,99.0,False,False
+ar_long_02,279.317,turbo MPS FP32 beam5 (production),0.1702,0.0406,7/17,60.4,False,False
+ar_long_02,279.317,turbo MPS FP16 greedy (candidate),0.1545,0.0361,8/17,24.622,True,True

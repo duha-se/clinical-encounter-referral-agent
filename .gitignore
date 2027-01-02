@@ -238,5 +238,6 @@ data/sample_audio/*/
 data/transcripts/*/reviews/
 # Whisper model weights (downloaded to ~/.cache/whisper by default); never commit them.
 *.pt
-# Extra local virtual environments (.venv itself is already ignored above).
+# Extra local virtual environments (.venv itself is already ignored above), e.g. .venv-diarization, .venv312.
 .venv-*/
+.venv*/

@@ -1,0 +1,7 @@
+﻿prediction,model,device,beam_size,wer_raw,wer_normalized,cer_raw,cer_normalized,substitutions_raw,deletions_raw,insertions_raw,hits_raw,substitutions_normalized,deletions_normalized,insertions_normalized,hits_normalized,reference_words,hypothesis_words,medical_terms_preserved,medical_terms_total,medical_terms_meaning_changed,audio_duration_s,download_s,load_s,transcribe_s_first,transcribe_s_mean,rtf_first,rtf_mean,peak_rss_mb,identical_to
+whisper_large_v3,large-v3,cpu,5,0.39,0.195,0.0961,0.0497,73,3,2,124,34,3,2,163,200,199,22,33,0,92.868,cached,6.07,190.359,191.868,2.0498,2.066,8965.7,whisper_large_v3_mps
+whisper_large_v3_mps,large-v3,mps,5,0.39,0.195,0.0961,0.0497,73,3,2,124,34,3,2,163,200,199,22,33,0,92.868,cached,6.887,69.836,69.575,0.752,0.7492,6888.4,whisper_large_v3
+whisper_medium,medium,cpu,5,0.39,0.235,0.1117,0.0701,75,1,2,124,44,1,2,155,200,201,19,33,0,92.868,cached,2.4,131.571,131.836,1.4168,1.4196,6088.0,
+whisper_small,small,cpu,5,0.365,0.335,0.1233,0.1149,57,11,5,132,51,11,5,138,200,194,15,33,0,92.868,cached,0.773,36.326,36.183,0.3912,0.3896,2774.4,
+whisper_turbo,turbo,cpu,5,0.245,0.205,0.067,0.0574,42,4,3,154,34,4,3,162,200,199,24,33,0,92.868,cached,2.416,42.142,41.88,0.4538,0.451,6427.6,whisper_turbo_mps
+whisper_turbo_mps,turbo,mps,5,0.245,0.205,0.067,0.0574,42,4,3,154,34,4,3,162,200,199,24,33,0,92.868,cached,2.908,26.986,26.345,0.2906,0.2837,5189.8,whisper_turbo

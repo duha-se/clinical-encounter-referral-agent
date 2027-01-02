@@ -1,0 +1,213 @@
+{
+  "visits": [
+    "visit_001",
+    "visit_002"
+  ],
+  "pooled_metric_note": "Pooled = corpus-level over all visits (normalized text): total errors / total reference units.",
+  "models": {
+    "whisper_turbo": {
+      "per_visit": {
+        "visit_001": {
+          "wer_raw": 0.19626168224299065,
+          "cer_raw": 0.04744525547445255,
+          "wer_normalized": 0.1588785046728972,
+          "cer_normalized": 0.0364963503649635,
+          "substitutions": 15,
+          "deletions": 0,
+          "insertions": 2,
+          "hits": 92,
+          "reference_words": 107,
+          "medical_terms_preserved": 13,
+          "medical_terms_total": 16,
+          "medical_terms_meaning_changed": 0,
+          "device": "cpu",
+          "audio_duration_s": 49.613,
+          "transcribe_s_first": 22.725,
+          "rtf_first": 0.458
+        },
+        "visit_002": {
+          "wer_raw": 0.2867647058823529,
+          "cer_raw": 0.0955585464333782,
+          "wer_normalized": 0.27205882352941174,
+          "cer_normalized": 0.0901749663526245,
+          "substitutions": 31,
+          "deletions": 2,
+          "insertions": 4,
+          "hits": 103,
+          "reference_words": 136,
+          "medical_terms_preserved": 12,
+          "medical_terms_total": 22,
+          "medical_terms_meaning_changed": 0,
+          "device": "cpu",
+          "audio_duration_s": 46.847,
+          "transcribe_s_first": 30.097,
+          "rtf_first": 0.6424
+        }
+      },
+      "pooled": {
+        "wer": 0.2222222222222222,
+        "cer": 0.06738962044926414,
+        "substitutions": 46,
+        "deletions": 2,
+        "insertions": 6,
+        "hits": 195,
+        "reference_words": 243
+      },
+      "pooled_medical_terms_preserved": 25,
+      "pooled_medical_terms_total": 38
+    },
+    "whisper_large_v3": {
+      "per_visit": {
+        "visit_001": {
+          "wer_raw": 0.35514018691588783,
+          "cer_raw": 0.09306569343065693,
+          "wer_normalized": 0.16822429906542055,
+          "cer_normalized": 0.04744525547445255,
+          "substitutions": 16,
+          "deletions": 0,
+          "insertions": 2,
+          "hits": 91,
+          "reference_words": 107,
+          "medical_terms_preserved": 13,
+          "medical_terms_total": 16,
+          "medical_terms_meaning_changed": 0,
+          "device": "cpu",
+          "audio_duration_s": 49.613,
+          "transcribe_s_first": 100.396,
+          "rtf_first": 2.0236
+        },
+        "visit_002": {
+          "wer_raw": 0.21323529411764705,
+          "cer_raw": 0.07806191117092867,
+          "wer_normalized": 0.21323529411764705,
+          "cer_normalized": 0.07537012113055182,
+          "substitutions": 26,
+          "deletions": 2,
+          "insertions": 1,
+          "hits": 108,
+          "reference_words": 136,
+          "medical_terms_preserved": 13,
+          "medical_terms_total": 22,
+          "medical_terms_meaning_changed": 0,
+          "device": "cpu",
+          "audio_duration_s": 46.847,
+          "transcribe_s_first": 124.228,
+          "rtf_first": 2.6518
+        }
+      },
+      "pooled": {
+        "wer": 0.1934156378600823,
+        "cer": 0.06351665375677769,
+        "substitutions": 42,
+        "deletions": 2,
+        "insertions": 3,
+        "hits": 199,
+        "reference_words": 243
+      },
+      "pooled_medical_terms_preserved": 26,
+      "pooled_medical_terms_total": 38
+    },
+    "whisper_turbo_mps": {
+      "per_visit": {
+        "visit_001": {
+          "wer_raw": 0.19626168224299065,
+          "cer_raw": 0.04744525547445255,
+          "wer_normalized": 0.1588785046728972,
+          "cer_normalized": 0.0364963503649635,
+          "substitutions": 15,
+          "deletions": 0,
+          "insertions": 2,
+          "hits": 92,
+          "reference_words": 107,
+          "medical_terms_preserved": 13,
+          "medical_terms_total": 16,
+          "medical_terms_meaning_changed": 0,
+          "device": "mps",
+          "audio_duration_s": 49.613,
+          "transcribe_s_first": 14.27,
+          "rtf_first": 0.2876
+        },
+        "visit_002": {
+          "wer_raw": 0.2867647058823529,
+          "cer_raw": 0.0955585464333782,
+          "wer_normalized": 0.27205882352941174,
+          "cer_normalized": 0.0901749663526245,
+          "substitutions": 31,
+          "deletions": 2,
+          "insertions": 4,
+          "hits": 103,
+          "reference_words": 136,
+          "medical_terms_preserved": 12,
+          "medical_terms_total": 22,
+          "medical_terms_meaning_changed": 0,
+          "device": "mps",
+          "audio_duration_s": 46.847,
+          "transcribe_s_first": 19.344,
+          "rtf_first": 0.4129
+        }
+      },
+      "pooled": {
+        "wer": 0.2222222222222222,
+        "cer": 0.06738962044926414,
+        "substitutions": 46,
+        "deletions": 2,
+        "insertions": 6,
+        "hits": 195,
+        "reference_words": 243
+      },
+      "pooled_medical_terms_preserved": 25,
+      "pooled_medical_terms_total": 38
+    },
+    "whisper_large_v3_mps": {
+      "per_visit": {
+        "visit_001": {
+          "wer_raw": 0.35514018691588783,
+          "cer_raw": 0.09306569343065693,
+          "wer_normalized": 0.16822429906542055,
+          "cer_normalized": 0.04744525547445255,
+          "substitutions": 16,
+          "deletions": 0,
+          "insertions": 2,
+          "hits": 91,
+          "reference_words": 107,
+          "medical_terms_preserved": 13,
+          "medical_terms_total": 16,
+          "medical_terms_meaning_changed": 0,
+          "device": "mps",
+          "audio_duration_s": 49.613,
+          "transcribe_s_first": 35.378,
+          "rtf_first": 0.7131
+        },
+        "visit_002": {
+          "wer_raw": 0.21323529411764705,
+          "cer_raw": 0.07806191117092867,
+          "wer_normalized": 0.21323529411764705,
+          "cer_normalized": 0.07537012113055182,
+          "substitutions": 26,
+          "deletions": 2,
+          "insertions": 1,
+          "hits": 108,
+          "reference_words": 136,
+          "medical_terms_preserved": 13,
+          "medical_terms_total": 22,
+          "medical_terms_meaning_changed": 0,
+          "device": "mps",
+          "audio_duration_s": 46.847,
+          "transcribe_s_first": 43.845,
+          "rtf_first": 0.9359
+        }
+      },
+      "pooled": {
+        "wer": 0.1934156378600823,
+        "cer": 0.06351665375677769,
+        "substitutions": 42,
+        "deletions": 2,
+        "insertions": 3,
+        "hits": 199,
+        "reference_words": 243
+      },
+      "pooled_medical_terms_preserved": 26,
+      "pooled_medical_terms_total": 38
+    }
+  }
+}
