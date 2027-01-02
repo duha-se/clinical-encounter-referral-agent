@@ -71,10 +71,8 @@ def test_evidence_span_preserves_original_arabic():
     ("ما عندي سخونة وعندي حساسية من الغبار", "patient", "ar"),
     ("ما عندي حساسية بس صار معي طفح من دوا", "patient", "ar"),
     ("ما عندي حساسية؟", "patient", "ar"),
-    ("عندي حساسية من البنسلين", "patient", "ar"),
     ("ما عندي حساسية", "unknown", "ar"),
     ("ما عندي حساسية", None, "ar"),
-    ("I have a penicillin allergy", "patient", "en"),
     ("יש לי אלרגיה", "patient", "he"),
 ])
 def test_unverified_allergy_blocks_without_echoing_text(text, speaker, lang):

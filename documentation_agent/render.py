@@ -1,6 +1,6 @@
-"""Render a verified denial as a patient report, not a diagnosis."""
+"""Fixed wording for verified claims: reports and requests, never diagnoses."""
 
-from .claims import ClinicianOrder, KneePain
+from .claims import AllergyReport, ClinicianOrder, KneePain
 from .recognizers import AllergyDenial
 
 _WORDING = {
@@ -18,6 +18,26 @@ def allergy_statement(denial: AllergyDenial, language: str, statement_id: int) -
         "kind": "patient_statement",
         "source_ids": [denial.segment_id],
     }
+
+# The drug names are the patient's own words, copied from the source segment.
+_REPORT_TEXT = {
+    "en": "Patient-reported medication allergy (not clinically verified): ",
+    "he": "דיווח המטופל (לא אומת קלינית): אלרגיה לתרופה: ",
+}
+
+
+_REACTION_TEXT = {"en": "; reaction in the patient's own words: ", "he": "; התגובה במילות המטופל: "}
+
+
+def report_statement(claim: AllergyReport, language: str, statement_id: int) -> dict:
+    text = _REPORT_TEXT[language] + ", ".join(claim.allergens)
+    if claim.reaction is not None:
+        text += _REACTION_TEXT[language] + claim.reaction
+    sources = [claim.segment_id]
+    if claim.reaction_segment_id is not None:
+        sources.append(claim.reaction_segment_id)
+    return {"id": statement_id, "text": text, "kind": "patient_statement", "source_ids": sources}
+
 
 _KNEE_PAIN_TEXT = {
     ("en", None): "Patient reports knee pain",

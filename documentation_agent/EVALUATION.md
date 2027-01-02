@@ -112,3 +112,33 @@ Documented here for Persons 1 and 4; no one was contacted. Nothing shared was ch
   note drafter is the real P2 function.
 - **Dependency scope.** `requirements.txt` allows Streamlit from 1.40; tests ran on the installed 1.68 only. The
   edit form avoids `form_submit_button(key=...)`, which 1.40 lacks; no run on 1.40 itself was made.
+
+## Addendum: patient-reported medication allergies (`fix/p2-positive-allergy`)
+
+Base: `origin/main` `6a57262`. Synthetic inputs only; offline; temporary audit database. The sections above
+describe earlier checkouts, and their statement that positive allergies are never drafted no longer holds.
+
+**Before the fix:** an explicit patient report in Arabic, English or Hebrew raised `UnverifiedCriticalFact`.
+On the unchanged source, 102 of the 218 cases first written in `test_documentation_positive_allergy.py` failed.
+
+**After the fix:** see README §2 for the supported phrasings and holds.
+
+**Verified:** draft, approval gate, doctor approval and referral handoff through the real orchestrator with the
+**synthetic referral callback** (`tests.fixtures.mock_referral_service`), and the low-confidence approval block.
+
+**Not verified:** the real referral service, the backend API and the real `app.py` screens with their real
+dependencies. The local environment lacks `torch`, `rapidfuzz`, `jiwer`, `fastapi` and `httpx`, and nothing was
+installed. In one separate exploratory run with throwaway stand-in modules for the audio packages, the app
+integration and note screen tests passed (24 passed); that is not a real-dependency result. The React
+interface was not exercised.
+
+**Not measured:** clinical accuracy or safety, real speech, recognition errors, recall on other phrasings.
+
+### Tracked synthetic scripts (text only, each turn one segment)
+
+`ar_long_01` (97 turns) was refused before and now drafts one history statement with the sulfa allergy and the
+patient's reaction sentence. The other six are still refused with `UnverifiedCriticalFact`: `ar_long_02` and Hebrew
+`scenario_01`, `02` and `05` contain allergy denials or family and non-drug remarks outside the supported patterns;
+`scenario_03` adds an unnamed reaction (`קיבלתי פעם פריחה`) to the report; `scenario_04` contains a generic
+antibiotic reaction, Hebrew denials, family history and clinician-recorded penicillin. Speakers labelled `parent`
+were run as `unknown`. These are script texts, not audio or speech-recognition output.

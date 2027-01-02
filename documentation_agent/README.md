@@ -1,6 +1,6 @@
 # Documentation agent (Person 2)
 
-Drafts a short medical note from a corrected Arabic encounter transcript, for a doctor to review.
+Drafts a short medical note from a corrected encounter transcript (mainly Arabic; see *Supported behaviour*), for a doctor to review.
 This is a **synthetic bootcamp prototype**. It is not clinically validated, not ready for clinical
 use, and must never receive real patient data.
 
@@ -46,8 +46,8 @@ Anything else that is unsupported is omitted, not refused. Messages are fixed an
 | Exception | Raised when |
 |---|---|
 | `NoSupportedStatements` | No supported statement was found. |
-| `UnverifiedCriticalFact` | An allergy mention in a non-doctor segment cannot be verified (unknown or missing speaker, a language other than Arabic, or an unsupported phrasing), or a clinician allergy assertion matching an Arabic, English or Hebrew pattern has no patient denial. |
-| `ConflictingSafetyFacts` | A patient allergy denial coexists with a positive or qualified patient allergy statement, or with a clinician allergy assertion (Arabic, English or Hebrew). |
+| `UnverifiedCriticalFact` | An allergy mention in a non-doctor segment cannot be verified (unknown or missing speaker, or an unsupported phrasing or language), a clinician allergy assertion matching an Arabic, English or Hebrew pattern has no patient denial, or something else is said about a reported drug allergy (see *Holds after a report*). |
+| `ConflictingSafetyFacts` | A patient allergy denial coexists with a supported allergy report, another positive or qualified patient allergy statement, or a clinician allergy assertion (Arabic, English or Hebrew). |
 | `UnverifiedSymptom` | Knee pain is mentioned but cannot be attributed and verified (including negated, uncertain, bilateral or two-sided clauses), two different durations are given, or left and right are stated in different segments. |
 | `UnresolvedOrder` | An imaging request cannot be verified, or the same exam is also withdrawn (in any order) by the doctor or by an unknown or unlabeled speaker. |
 | `ValueError` | The transcript is invalid, the note language is unsupported, or the draft breaks the note contract. |
@@ -63,7 +63,7 @@ On that single path:
    order verification and same-modality withdrawals) run first, without consulting the proposer. A proposer
    that omits evidence cannot bypass a hold.
 2. The proposer receives a deep copy of the transcript and must return claim objects of the exact types
-   `AllergyDenial`, `KneePain` or `ClinicianOrder`. Subclasses, dicts and strings are rejected.
+   `AllergyDenial`, `AllergyReport`, `KneePain` or `ClinicianOrder`. Subclasses, dicts and strings are rejected.
 3. Each candidate must match the claim re-derived from its cited segment: segment id (a plain `int`),
    speaker, language, span and every field. The re-derived claim is rendered, never the candidate itself,
    and wording comes only from the fixed table, so proposer free text never reaches the note.
@@ -71,15 +71,42 @@ On that single path:
    that raises or returns a non-iterable raises `UnverifiedProposal("candidate proposal failed")`, with the
    original exception neither chained nor exposed.
 
-A proposer may legitimately propose fewer claims than the recognizers find; those statements are then omitted.
+A proposer may propose fewer claims than the recognizers find, and those statements are then omitted, **except
+reported allergies**: every supported patient report in the transcript must be among the verified claims, or the
+draft is refused (`UnverifiedProposal`). The whole path works on a private copy of the transcript, so changing
+the input during proposal has no effect.
 
 ## 2. Supported behaviour (implemented)
 
-All recognition is on whole Arabic segments, after normalization (diacritics and tatweel removed;
+All recognition is on whole segments (Arabic unless stated), after normalization (diacritics and tatweel removed;
 alef, ta marbuta and alef maqsura forms folded). The rules match whole clauses only, never a substring.
 
 - **Allergy denial (patient, Arabic).** First-person, unqualified, for example
   `ما عندي حساسية`, `لا، ما عندي أي حساسية معروفة.` Questions, modifiers ("to X") and extra clauses are not denials.
+- **Medication allergy report (patient; Arabic, English, Hebrew).** First person, affirmed, naming one to ten
+  drugs from the closed list in `medications.py`, for example `عندي حساسية من البنسلين`,
+  `آه، عندي حساسية من السلفا.`, `I am allergic to penicillin and aspirin.`, `I have a penicillin allergy`,
+  `כן, יש לי אלרגיה לסולפה.`. It becomes a `patient_statement` in `history`, citing its segment:
+  `Patient-reported medication allergy (not clinically verified): …` or
+  `דיווח המטופל (לא אומת קלינית): אלרגיה לתרופה: …`. Drug names are copied exactly as spoken (never translated or
+  corrected). No severity, reaction, diagnosis or advice is recorded. An unlisted drug, a food or other non-drug,
+  or any extra word (doubt, negation, past tense, severity, relative, question, second clause) holds
+  the draft. The one exception is the Arabic reaction sentence below.
+- **Reaction (patient, Arabic only).** `مرة أخدت [دوا فيه] X وطلع/صار معي طفح [بكل جسمي]`, where X is a reported
+  drug, either right after the report in the same segment or as the patient's very next segment. The sentence is
+  quoted unchanged (`…; reaction in the patient's own words: …`) and both segments are cited. Nothing about
+  severity is derived.
+- **Holds after a report.** Any other segment that mentions allergy or names a reported drug holds the draft,
+  whoever said it. So does a patient or unknown speaker naming any listed drug together with a rash word, and
+  doubt (`مش متأكد`, `maybe`, `אני לא בטוח`…) right after the report or during the doctor's follow-ups about
+  allergies or drugs. A doctor segment passes only if every sentence is one of:
+  a listed plain question (`عندك حساسية من أي دوا؟`, `وغير X؟`, `Do you have any allergies?`, `אלרגיות לתרופות?`),
+  the acknowledgment `[تمام،] بسجلها|سجلتها بالملف: حساسية من X` for a drug the patient has already reported,
+  a filler (`منيح`, `تمام`, `طيب`), or a question that mentions neither allergy nor a reported drug.
+- **Acknowledgment without a report.** `بسجلها/سجلتها بالملف … حساسية` with no earlier matching patient report
+  holds the draft (`UnverifiedCriticalFact`, or `ConflictingSafetyFacts` with a denial). It is never evidence.
+- **A different drug.** A patient saying another drug was tolerated (`البنسلين أخدته قبل وما صار معي إشي`) is
+  neither recorded nor read as a blanket denial.
 - **Knee pain (patient, Arabic).** `عندي وجع/ألم بالركبة|بركبتي|في ركبتي`, optionally one side directly after
   the knee (left: `اليسرى`, `اليسار`, `الشمال`; right: `اليمنى`, `اليمين`), then optionally `من يومين|أسبوعين|شهر`.
   Example: `عندي وجع بالركبة اليسرى من أسبوعين`. Side is never guessed: with no side token the statement has no
@@ -106,8 +133,16 @@ alef, ta marbuta and alef maqsura forms folded). The rules match whole clauses o
 ### Not supported (by design, for now)
 
 - Any symptom other than knee pain, any exam other than knee MRI/X-ray, medications, assessments and suggestions.
-- Positive allergies. They are never drafted; they only cause a refusal.
-- Hebrew or English source segments. In a segment from the patient, an unknown speaker or no speaker
+- Non-drug allergies, drugs outside `medications.py`, other phrasings (for example `بتحسس من …`,
+  `יש לי רגישות ל…`), severity, and reactions in any other wording or language (including Hebrew
+  `קיבלתי פעם פריחה`). In the same segment as a report they cause a refusal. In a separate segment that names no
+  drug, a reaction remark in other words can be omitted.
+- Acknowledgments in other wording or in Hebrew or English are not recognized as acknowledgments.
+- Contradictions that name neither allergy nor the same drug (for example `I took it last week`), and related
+  drugs (a report of penicillin followed by amoxicillin is not linked). The doctor must read the full transcript.
+- A doctor remark about an allergy after a **denial** keeps the earlier behaviour: only the assertion patterns
+  hold it.
+- Hebrew or English source segments, apart from allergy reports. In a segment from the patient, an unknown speaker or no speaker
   label, a Hebrew or English mention of an allergy or of knee pain causes a refusal. **Doctor segments
   are different:** only the narrow English/Hebrew assertion patterns above hold the draft. Any other
   English or Hebrew doctor allergy phrasing (for example `You have a known penicillin allergy.`, with
@@ -175,6 +210,8 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -m pytest -p no:cacheprovider -q \
 | File | Covers |
 |---|---|
 | `tests/test_documentation_rules.py`, `_agent.py`, `_claims.py`, `_orders.py` | Recognizers, verification and refusals of the component |
+| `tests/test_documentation_positive_allergy.py` | Allergy reports in ar/en/he, exact sources, holds, adversarial proposer (omission, forged drug, span, speaker, mutation), orchestrator review and referral with a synthetic referral callback |
+| `tests/test_documentation_scripted_allergy.py` | The tracked script `ar_long_01` in full (whole turns and sentence-split), its altered variants, acknowledgments, forged reactions, approval gate |
 | `tests/test_documentation_evaluation.py` | Hand-written synthetic encounters with exact expected notes (en and he) and expected refusals |
 | `tests/test_documentation_proposer.py` | The private proposer seam: genuine, forged and absent candidates, holds, failures |
 | `tests/test_documentation_laterality.py` | Left/right knee pain (41 tests): the team's correction text, side tokens and original offsets, exact EN/HE wording, holds for unknown speaker, negation, uncertainty, bilateral, two-sided and cross-segment conflicts, forged sides, and the shared demo transcript corrected, redrafted and approved through the orchestrator |

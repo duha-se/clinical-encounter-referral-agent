@@ -19,6 +19,18 @@ class KneePain:
     side: Side | None = None
 
 
+@dataclass(frozen=True)
+class AllergyReport:
+    """A first-person medication allergy reported by the patient, not clinically verified."""
+
+    segment_id: int
+    start: int
+    end: int  # exclusive
+    allergens: tuple[str, ...]  # exact substrings of the original segment text
+    reaction: str | None = None  # the patient's own sentence about a reaction to one of them
+    reaction_segment_id: int | None = None  # set only when that sentence is the next segment
+
+
 ImagingExam = Literal["knee_mri", "knee_xray"]
 
 

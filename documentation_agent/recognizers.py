@@ -1,9 +1,10 @@
-"""Phase 1 recognizes only complete Arabic first-person allergy denials."""
+"""Whole-clause recognizers: nothing is ever matched inside a longer statement."""
 
 import re
 from dataclasses import dataclass
 
-from .claims import ClinicianOrder, Duration, ImagingExam, KneePain, Side
+from .claims import AllergyReport, ClinicianOrder, Duration, ImagingExam, KneePain, Side
+from .medications import MEDICATIONS
 from .normalize import is_arabic_mark, normalize
 
 # No substring match: modifiers, another clause, questions or quotes do not
@@ -13,7 +14,7 @@ _DENIAL = re.compile(
     r"(?:ما عندي|ما في عندي|ليس لدي|ليس عندي|لا يوجد عندي|ما عنديش)"
     r" (?:اي )?حساسيه(?: (?P<known>معروفه))?(?: ابدا)?)[.!؟?]?"
 )
-_ALLERGY_MENTION = re.compile(r"حساس|\ballerg\w*|אלרג|רגישות", re.IGNORECASE)
+_ALLERGY_MENTION = re.compile(r"حساس|تحسس|\ballerg\w*|אלרג|רגישות", re.IGNORECASE)
 _POSITIVE_OR_QUALIFIED = re.compile(
     r"(?:انا )?(?:عندي|لدي) (?:اي )?حساسي[هة](?: +\S.*)?[.!]?|"
     r"(?:انا )?(?:ما عندي|ليس لدي) حساسي[هة] (?:من|لـ?) \S.*"
@@ -51,6 +52,167 @@ def mentions_allergy(text: str) -> bool:
 def is_potential_conflict(text: str) -> bool:
     normalized, _ = normalize(text)
     return _POSITIVE_OR_QUALIFIED.fullmatch(normalized) is not None
+
+
+# Patient-reported medication allergy. The drug must come from the closed
+# vocabulary and the segment must be the whole statement: no severity, reaction,
+# doubt, negation, question, relative or second clause.
+_NAMES = {normalize(name)[0]: row for row, names in enumerate(MEDICATIONS) for name in names}
+_DRUG = "(?:ال)?(?:" + "|".join(map(re.escape, sorted(_NAMES, key=len, reverse=True))) + ")"
+
+
+def _names(first: str, joiner: str) -> str:
+    return f"{first}(?P<names>{_DRUG}(?:(?:{joiner}){_DRUG}){{0,9}})"
+
+
+_AR_JOIN = r"(?: ?[،,] ?| )(?:و ?)?(?:من |علي )?|و"
+_EN_JOIN = r" ?, ?(?:and )?| and "
+_HE_JOIN = r" ?, ?(?:ו-?)?(?:ל[-־]?)?| ו-?(?:ל[-־]?)?"
+# "I once took [a medicine with] X and got a rash [all over my body]". Arabic only.
+# The sentence is quoted, never paraphrased, and no severity is derived from it.
+_AR_REACTION = (
+    rf"(?:مره )?اخدت (?:دوا فيه )?(?P<drug>{_DRUG}) و(?:طلع|صار) معي طفح(?: بكل جسمي)?"
+)
+_REPORT = {
+    "ar": (
+        re.compile(
+            r"(?:(?:اه|ايوه|ايوا|ايه|نعم)[،,] ?)?و?(?:انا )?(?:عندي|لدي) حساسيه "
+            + _names("(?:من|علي) ", _AR_JOIN)
+            + rf"(?:[.!] (?P<reaction>{_AR_REACTION}))?[.!]?", re.IGNORECASE),
+    ),
+    "en": (
+        re.compile(
+            r"(?:yes, ?)?(?:i am|i'm) allergic to " + _names("", _EN_JOIN) + "[.!]?", re.IGNORECASE),
+        re.compile(
+            r"(?:yes, ?)?i have (?:an allergy|allergies) to " + _names("", _EN_JOIN) + "[.!]?", re.IGNORECASE),
+        re.compile(
+            rf"(?:yes, ?)?i have an? (?P<names>{_DRUG}) allergy[.!]?", re.IGNORECASE),
+    ),
+    "he": (
+        re.compile(
+            r"(?:כן, ?)?(?:יש לי אלרגיה|אני (?:אלרגי|אלרגית)) "
+            + _names("ל[-־]?", _HE_JOIN) + "[.!]?", re.IGNORECASE),
+    ),
+}
+
+
+def _original_end(text: str, offsets: tuple[int, ...], end: int) -> int:
+    position = offsets[end - 1] + 1
+    while position < len(text) and is_arabic_mark(text[position]):
+        position += 1
+    return position
+
+
+def recognize_allergy_report(text: str, segment_id: int, lang: str) -> AllergyReport | None:
+    normalized, offsets = normalize(text)
+    normalized = normalized.replace("’", "'")  # same length, so offsets still hold
+    for pattern in _REPORT.get(lang, ()):
+        match = pattern.fullmatch(normalized)
+        if match is None:
+            continue
+        first, last = match.span("names")
+        allergens = tuple(
+            text[offsets[found.start()]:_original_end(text, offsets, found.end())]
+            for found in re.compile(_DRUG, re.IGNORECASE).finditer(normalized, first, last)
+        )
+        reaction = None
+        if match.groupdict().get("reaction") is not None:
+            if not medications_mentioned(match["drug"]) <= medications_mentioned(match["names"]):
+                return None  # a reaction to a drug that was not reported
+            start, end = match.span("reaction")
+            reaction = text[offsets[start]:_original_end(text, offsets, end)]
+        return AllergyReport(segment_id, offsets[0], _original_end(text, offsets, len(normalized)),
+                             allergens, reaction)
+    return None
+
+
+def recognize_reaction(text: str, drugs: frozenset[int]) -> str | None:
+    """A whole reaction sentence naming one of ``drugs``, as spoken, or None."""
+    normalized, offsets = normalize(text)
+    match = re.fullmatch(rf"(?P<reaction>{_AR_REACTION})[.!]?", normalized, re.IGNORECASE)
+    if match is None or not medications_mentioned(match["drug"]) <= drugs:
+        return None
+    end = match.end("reaction")
+    return text[offsets[0]:_original_end(text, offsets, end)]
+
+
+_REACTION_WORD = re.compile(r"طفح|\brash|פריחה", re.IGNORECASE)
+
+
+def mentions_reaction(text: str) -> bool:
+    """A hold signal only."""
+    return _REACTION_WORD.search(normalize(text)[0]) is not None
+
+
+def medications_mentioned(text: str) -> frozenset[int]:
+    """Vocabulary rows named anywhere in the text. A hold signal only, never a claim."""
+    normalized = normalize(text)[0].lower()
+    return frozenset(
+        row for name, row in _NAMES.items()
+        if re.search(rf"\b{re.escape(name)}\b" if name.isascii() else re.escape(name), normalized)
+    )
+
+
+# What a doctor may say once a drug allergy is reported. Whole sentences only:
+# a question that carries a statement, a tag ("صح؟") or a negation is not listed.
+_ANY_DRUG = "(?:اي (?:دوا|دواء|ادويه))"
+_EN_DRUG = rf"(?:any (?:medications?|medicines?|drugs?)|{_DRUG})"
+_DOCTOR_QUESTION = re.compile(
+    rf"(?:هل |في )?(?:عندك|عندكي) حساسيه(?: من (?:{_ANY_DRUG}|{_DRUG}))?[؟?]"
+    rf"|هل (?:عندك|عندكي) حساسيه(?: من (?:{_ANY_DRUG}|{_DRUG}))?"
+    rf"|و?غير {_DRUG}[؟?]"
+    rf"|do you have (?:any allergies|an allergy)(?: to {_EN_DRUG})?\??"
+    rf"|are you allergic to {_EN_DRUG}\??"
+    rf"|(?:האם )?(?:יש לך )?(?:אלרגיה|אלרגיות|רגישות)(?: ל(?:תרופות|[-־]?{_DRUG}))?\?",
+    re.IGNORECASE,
+)
+_ACKNOWLEDGMENT = re.compile(
+    rf"(?:تمام[،,] )?(?:بسجلها|سجلتها) بالملف: حساسيه من (?P<drug>{_DRUG})[.!]?", re.IGNORECASE
+)
+# Wider than the accepted form: a clinician recording an allergy in the file.
+_ACKNOWLEDGMENT_SIGNAL = re.compile(r"(?:بسجلها|سجلتها) بالملف[:،,]? ?حساسيه")
+_FILLER = re.compile(r"(?:منيح|تمام|طيب)[.!]?")
+_SENTENCE = re.compile(r"[^.!?؟]+[.!?؟]*")
+
+
+def unbacked_acknowledgment(text: str, drugs: frozenset[int]) -> bool:
+    """True if a clinician records an allergy that ``drugs`` (what the patient has
+    reported so far) does not exactly cover. A hold signal only."""
+    for sentence in _SENTENCE.findall(normalize(text)[0]):
+        if _ACKNOWLEDGMENT_SIGNAL.search(sentence):
+            ack = _ACKNOWLEDGMENT.fullmatch(sentence.strip())
+            if ack is None or not medications_mentioned(ack["drug"]) <= drugs:
+                return True
+    return False
+
+
+def is_safe_doctor_remark(text: str, drugs: frozenset[int]) -> bool:
+    """Every sentence is a listed question, an acknowledgment of exactly a reported
+    drug, a filler word, or a question about something else. Never evidence."""
+    for sentence in _SENTENCE.findall(normalize(text)[0]):
+        sentence = sentence.strip()
+        if _DOCTOR_QUESTION.fullmatch(sentence) or _FILLER.fullmatch(sentence):
+            continue
+        ack = _ACKNOWLEDGMENT.fullmatch(sentence)
+        if ack is not None and medications_mentioned(ack["drug"]) <= drugs:
+            continue
+        if (sentence.endswith(("?", "؟")) and not mentions_allergy(sentence)
+                and not medications_mentioned(sentence) & drugs):
+            continue
+        return False
+    return True
+
+
+# A following remark that takes the report back without naming it.
+_RETRACTION = re.compile(
+    r"(?:(?:بس|لكن|but|אבל)[،,]? )?(?:actually[،,]? )?"
+    r"(?:يمكن\b|مش متاكد|مش اكيد|ما بعرف|maybe\b|i think\b|i'm not sure|not sure|"
+    r"אולי|אני לא בטוח|לא בטוח)", re.IGNORECASE
+)
+
+
+def is_retraction(text: str) -> bool:
+    return _RETRACTION.match(normalize(text)[0].replace("’", "'")) is not None
 
 
 # A doctor telling the patient "you have an allergy (to X)". Used only to hold a
