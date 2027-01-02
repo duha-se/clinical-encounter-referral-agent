@@ -12,8 +12,9 @@ from .recognizers import (
     AllergyDenial, is_clinician_allergy_assertion, is_foreign_clinician_allergy_assertion,
     is_potential_conflict, is_retraction, is_safe_doctor_remark,
     medications_mentioned, mentions_allergy, mentions_knee_pain, mentions_reaction,
+    possibly_misheard_medications,
     recognize_allergy_report, recognize_clinician_order, recognize_denial, recognize_knee_pain,
-    recognize_reaction, unbacked_acknowledgment, withdrawn_exam,
+    recognize_knee_and_allergy, recognize_reaction, unbacked_acknowledgment, withdrawn_exam,
 )
 from .render import allergy_statement, order_statement, report_statement, symptom_statement
 from .schema_version import note_schema_version
@@ -89,7 +90,8 @@ def _patient_reports(segments: list[dict]) -> list[AllergyReport]:
         if report is None:
             continue
         follower = segments[index + 1] if index + 1 < len(segments) else None
-        if (report.reaction is None and follower is not None
+        if (report.reaction is None and not mentions_knee_pain(segment["text"])  # not composed
+                and follower is not None
                 and follower.get("speaker") == "patient"
                 and segment["lang"] == follower["lang"] == "ar"):
             words = recognize_reaction(follower["text"], _drugs([report]))
@@ -123,7 +125,7 @@ def _check_reported_allergies(segments: list[dict], reports: list[AllergyReport]
         after_report = after_report and doctor and bool(named or mentions_allergy(text))
         if not doctor and named and mentions_reaction(text):
             raise UnverifiedCriticalFact("allergy information needs review")
-        if not (mentions_allergy(text) or named & drugs):
+        if not (mentions_allergy(text) or (named | possibly_misheard_medications(text)) & drugs):
             continue
         if not (doctor and is_safe_doctor_remark(text, frozenset(seen))):
             raise UnverifiedCriticalFact("allergy information needs review")
@@ -274,8 +276,14 @@ def _draft(transcript: dict, propose: _Proposer) -> dict:
         claims.append(claim)
     if len(set(claims)) != len(claims):
         raise UnverifiedProposal("candidate claim could not be verified")
-    # A proposer may leave out other statements, but never a reported allergy.
-    if not set(_patient_reports(segments)) <= set(claims):
+    # A proposer may leave out other statements, but never a reported allergy,
+    # nor the knee pain stated in the same segment as one.
+    required: set[Candidate] = set(_patient_reports(segments))
+    for report in list(required):
+        pair = recognize_knee_and_allergy(sources[report.segment_id]["text"], report.segment_id)
+        if pair is not None:
+            required.add(pair[0])
+    if not required <= set(claims):
         raise UnverifiedProposal("candidate claim could not be verified")
     if not claims:
         raise NoSupportedStatements("no supported statements")

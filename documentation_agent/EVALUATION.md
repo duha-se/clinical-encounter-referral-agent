@@ -142,3 +142,10 @@ patient's reaction sentence. The other six are still refused with `UnverifiedCri
 `scenario_03` adds an unnamed reaction (`קיבלתי פעם פריחה`) to the report; `scenario_04` contains a generic
 antibiotic reaction, Hebrew denials, family history and clinician-recorded penicillin. Speakers labelled `parent`
 were run as `unknown`. These are script texts, not audio or speech-recognition output.
+
+### Composed knee pain and allergy, and the `سلفه` spelling
+
+Found while testing: commit `6634cdd` accepted `السلفة` as a drug, because `سلفه` had been copied into the
+vocabulary from the script's scoring variants. It is removed and now holds the draft. A check of the other names
+found no further ordinary-word entry that was evident, and no name shared between two substances; that is not a
+look-alike/sound-alike review. Inputs are synthetic text only.

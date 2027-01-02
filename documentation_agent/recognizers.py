@@ -1,10 +1,10 @@
 """Whole-clause recognizers: nothing is ever matched inside a longer statement."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .claims import AllergyReport, ClinicianOrder, Duration, ImagingExam, KneePain, Side
-from .medications import MEDICATIONS
+from .medications import HOLD_ONLY_SPELLINGS, MEDICATIONS
 from .normalize import is_arabic_mark, normalize
 
 # No substring match: modifiers, another clause, questions or quotes do not
@@ -104,6 +104,14 @@ def _original_end(text: str, offsets: tuple[int, ...], end: int) -> int:
 
 
 def recognize_allergy_report(text: str, segment_id: int, lang: str) -> AllergyReport | None:
+    report = _whole_report(text, segment_id, lang)
+    if report is None and lang == "ar":
+        pair = recognize_knee_and_allergy(text, segment_id)
+        report = pair[1] if pair is not None else None
+    return report
+
+
+def _whole_report(text: str, segment_id: int, lang: str) -> AllergyReport | None:
     normalized, offsets = normalize(text)
     normalized = normalized.replace("’", "'")  # same length, so offsets still hold
     for pattern in _REPORT.get(lang, ()):
@@ -150,6 +158,15 @@ def medications_mentioned(text: str) -> frozenset[int]:
     return frozenset(
         row for name, row in _NAMES.items()
         if re.search(rf"\b{re.escape(name)}\b" if name.isascii() else re.escape(name), normalized)
+    )
+
+
+def possibly_misheard_medications(text: str) -> frozenset[int]:
+    """Rows a spelling might have meant. Only ever a hold signal."""
+    normalized = normalize(text)[0]
+    return frozenset(
+        _NAMES[normalize(meant)[0]] for heard, meant in HOLD_ONLY_SPELLINGS.items()
+        if normalize(heard)[0] in normalized
     )
 
 
@@ -291,6 +308,14 @@ def mentions_knee_pain(text: str) -> bool:
 
 
 def recognize_knee_pain(text: str, segment_id: int) -> KneePain | None:
+    claim = _whole_knee_pain(text, segment_id)
+    if claim is None:
+        pair = recognize_knee_and_allergy(text, segment_id)
+        claim = pair[0] if pair is not None else None
+    return claim
+
+
+def _whole_knee_pain(text: str, segment_id: int) -> KneePain | None:
     normalized, offsets = normalize(text)
     match = _KNEE_PAIN.fullmatch(normalized)
     if match is None:
@@ -303,6 +328,30 @@ def recognize_knee_pain(text: str, segment_id: int) -> KneePain | None:
     return KneePain(segment_id, offsets[start], original_end,
                     _DURATION[duration] if duration is not None else None,
                     _SIDE[side] if side is not None else None)
+
+
+# The one composition: a knee-pain clause and an allergy clause in one segment.
+# The second clause must restate the first person and follow "و" or punctuation.
+_CLAUSE_JOIN = re.compile(r"(?:[،,.] ?و?| و)(?=(?:انا )?(?:عندي|لدي) )")
+
+
+def recognize_knee_and_allergy(text: str, segment_id: int) -> tuple[KneePain, AllergyReport] | None:
+    """Both claims, each accepted by its own whole-clause recognizer, or None.
+    Arabic only, either order, no reaction sentence, nothing else in the segment."""
+    normalized, offsets = normalize(text)
+    found = []
+    for join in _CLAUSE_JOIN.finditer(normalized):
+        shift = offsets[join.end()]
+        clauses = ((text[:offsets[join.start()]], 0), (text[shift:], shift))
+        for (knee_text, knee_at), (report_text, report_at) in (clauses, clauses[::-1]):
+            knee = _whole_knee_pain(knee_text, segment_id)
+            report = _whole_report(report_text, segment_id, "ar")
+            if knee is not None and report is not None and report.reaction is None:
+                found.append((
+                    replace(knee, start=knee.start + knee_at, end=knee.end + knee_at),
+                    replace(report, start=report.start + report_at, end=report.end + report_at),
+                ))
+    return found[0] if len(found) == 1 else None
 
 
 _MRI = r"(?:تصوير رنين مغناطيسي|(?:صوره|تصوير) mri) للركبه"

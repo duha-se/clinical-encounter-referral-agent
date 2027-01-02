@@ -48,5 +48,9 @@ MEDICATIONS: tuple[tuple[str, ...], ...] = (
     ("فيتامين بي 12", "فيتامين ب12", "فيتامين بي12", "فيتامين ب 12", "vitamin b12", "b12", "ויטמין b12"),
     ("حمض الفوليك", "فوليك اسيد", "فوليك", "folic acid", "חומצה פולית"),
     ("حبوب حديد", "حبات حديد", "دوا حديد", "iron supplement", "iron tablets", "תוסף ברזל"),
-    ("سلفا", "سلفه", "أدوية السلفا", "sulfa", "sulfa drugs", "סולפה"),
+    ("سلفا", "أدوية السلفا", "sulfa", "sulfa drugs", "סולפה"),
 )
+
+# Possible mishearings that are also ordinary words ("السلفة" is a loan). Never a
+# drug in a claim or acknowledgment: they only hold a draft that reports the drug.
+HOLD_ONLY_SPELLINGS: dict[str, str] = {"سلفه": "سلفا"}

@@ -92,10 +92,20 @@ alef, ta marbuta and alef maqsura forms folded). The rules match whole clauses o
   corrected). No severity, reaction, diagnosis or advice is recorded. An unlisted drug, a food or other non-drug,
   or any extra word (doubt, negation, past tense, severity, relative, question, second clause) holds
   the draft. The one exception is the Arabic reaction sentence below.
+- **No spelling correction.** `السلفة` is not read as `السلفا`: as a claim, alone or composed, it holds the whole
+  draft, and after a sulfa report it still counts as a remark about that drug. Only listed names are accepted; a
+  mishearing that happens to be another listed drug cannot be detected.
 - **Reaction (patient, Arabic only).** `مرة أخدت [دوا فيه] X وطلع/صار معي طفح [بكل جسمي]`, where X is a reported
   drug, either right after the report in the same segment or as the patient's very next segment. The sentence is
   quoted unchanged (`…; reaction in the patient's own words: …`) and both segments are cited. Nothing about
   severity is derived.
+- **Knee pain and allergy in one segment (patient, Arabic).** Exactly one knee-pain clause and one allergy clause,
+  either order, each accepted on its own by the rules above, and the second one restating `عندي` (or `أنا عندي`,
+  `لدي`) after `و`, `،` or `.`, for example `عندي وجع بالركبة اليسرى من أسبوعين وعندي حساسية من السلفا`. Two
+  statements are drafted, both citing the segment; a proposer must return both. Anything more (a third clause, a
+  reaction, a greeting), `وحساسية من …` without `عندي`, `بس`, an unlisted or misheard drug name, negation, doubt or
+  a relative holds the draft. A reaction in the next segment is not attached to a composed segment, so it holds.
+  No other combination of claims is composed.
 - **Holds after a report.** Any other segment that mentions allergy or names a reported drug holds the draft,
   whoever said it. So does a patient or unknown speaker naming any listed drug together with a rash word, and
   doubt (`مش متأكد`, `maybe`, `אני לא בטוח`…) right after the report or during the doctor's follow-ups about
@@ -212,6 +222,7 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -m pytest -p no:cacheprovider -q \
 | `tests/test_documentation_rules.py`, `_agent.py`, `_claims.py`, `_orders.py` | Recognizers, verification and refusals of the component |
 | `tests/test_documentation_positive_allergy.py` | Allergy reports in ar/en/he, exact sources, holds, adversarial proposer (omission, forged drug, span, speaker, mutation), orchestrator review and referral with a synthetic referral callback |
 | `tests/test_documentation_scripted_allergy.py` | The tracked script `ar_long_01` in full (whole turns and sentence-split), its altered variants, acknowledgments, forged reactions, approval gate |
+| `tests/test_documentation_composite.py` | Knee pain and allergy in one segment: both claims and sources, holds, proposer omission and forgery, low confidence |
 | `tests/test_documentation_evaluation.py` | Hand-written synthetic encounters with exact expected notes (en and he) and expected refusals |
 | `tests/test_documentation_proposer.py` | The private proposer seam: genuine, forged and absent candidates, holds, failures |
 | `tests/test_documentation_laterality.py` | Left/right knee pain (41 tests): the team's correction text, side tokens and original offsets, exact EN/HE wording, holds for unknown speaker, negation, uncertainty, bilateral, two-sided and cross-segment conflicts, forged sides, and the shared demo transcript corrected, redrafted and approved through the orchestrator |
