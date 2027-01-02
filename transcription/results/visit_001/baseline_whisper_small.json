@@ -1,0 +1,16 @@
+{
+  "description": "Frozen baseline produced by the ORIGINAL transcription/evaluate.py (whitespace-only normalization) before the evaluation methodology was changed. Do not regenerate.",
+  "recorded_on": "2026-12-10",
+  "model": "whisper-small",
+  "prediction_file": "data/sample_audio/visit_001/whisper_small.json",
+  "reference_file": "data/sample_audio/visit_001/ground_truth.txt",
+  "preprocessing": "whitespace collapse only (' '.join(text.split()))",
+  "reference_words": 107,
+  "hypothesis_words": 108,
+  "wer": 0.3364485981308411,
+  "cer": 0.09124087591240876,
+  "substitutions": 33,
+  "deletions": 1,
+  "insertions": 2,
+  "hits": 73
+}

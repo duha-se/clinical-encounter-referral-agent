@@ -1,0 +1,87 @@
+{
+  "visit_003": {
+    "device": "mps",
+    "fallbacks": [],
+    "transcribe_seconds": 26.45,
+    "segmentation_milliseconds_median": 5.78,
+    "recognized_words_identical": true,
+    "recognized_text_identical": true,
+    "whisper_segments": {
+      "segments": 19,
+      "words": 199,
+      "mean_words": 10.47,
+      "segments_up_to_3_words": 1,
+      "seconds": {
+        "mean": 4.83,
+        "median": 4.28,
+        "min": 0.68,
+        "max": 8.46
+      },
+      "utterance_borders": 17,
+      "borders_kept_within_0.3s": 5,
+      "border_error_seconds": {
+        "mean": 0.344,
+        "max": 0.481
+      },
+      "cuts_inside_an_utterance": 1,
+      "ordered_without_overlap": true,
+      "with_word_confidence": 19,
+      "lowest_mean_word_probability": 0.606,
+      "warnings": {
+        "allergy": 3,
+        "critical_value": 4,
+        "low_confidence": 2,
+        "medical_term": 12,
+        "medical_term_near_miss": 3,
+        "negation": 4
+      },
+      "warnings_required": 13,
+      "polarity": [
+        "None=negated",
+        "None=negated",
+        "med_penicillin=negated",
+        "sym_fever=negated",
+        "sym_pain=negated"
+      ]
+    },
+    "review_units": {
+      "segments": 19,
+      "words": 199,
+      "mean_words": 10.47,
+      "segments_up_to_3_words": 1,
+      "seconds": {
+        "mean": 4.84,
+        "median": 4.28,
+        "min": 0.68,
+        "max": 8.46
+      },
+      "utterance_borders": 17,
+      "borders_kept_within_0.3s": 5,
+      "border_error_seconds": {
+        "mean": 0.344,
+        "max": 0.481
+      },
+      "cuts_inside_an_utterance": 1,
+      "ordered_without_overlap": true,
+      "with_word_confidence": 19,
+      "lowest_mean_word_probability": 0.606,
+      "warnings": {
+        "allergy": 3,
+        "critical_value": 4,
+        "low_confidence": 2,
+        "medical_term": 12,
+        "medical_term_near_miss": 3,
+        "negation": 4
+      },
+      "warnings_required": 13,
+      "polarity": [
+        "None=negated",
+        "None=negated",
+        "med_penicillin=negated",
+        "sym_fever=negated",
+        "sym_pain=negated"
+      ]
+    },
+    "joined": []
+  }
+}

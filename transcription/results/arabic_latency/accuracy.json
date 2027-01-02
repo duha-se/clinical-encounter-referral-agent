@@ -1,0 +1,673 @@
+[
+ {
+  "config": "ow_cpu_fp32_beam5_wt",
+  "stem": "visit_001",
+  "run": 0,
+  "tag": "",
+  "duration_s": 49.613,
+  "language": "ar",
+  "raw": {
+   "wer": 0.19626168224299065,
+   "cer": 0.04744525547445255,
+   "substitutions": 19,
+   "deletions": 0,
+   "insertions": 2,
+   "hits": 88,
+   "reference_words": 107,
+   "hypothesis_words": 109
+  },
+  "normalized": {
+   "wer": 0.1588785046728972,
+   "cer": 0.0364963503649635,
+   "substitutions": 15,
+   "deletions": 0,
+   "insertions": 2,
+   "hits": 92,
+   "reference_words": 107,
+   "hypothesis_words": 109
+  },
+  "terms_total": 16,
+  "terms_preserved": 13,
+  "terms_meaning_changed": [],
+  "terms_missing": [
+   "sym_dyspnea_report",
+   "med_dose",
+   "ref_form17"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": true,
+   "last_end_within_audio": true,
+   "words": 109,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted"
+ },
+ {
+  "config": "ow_cpu_fp32_beam5_wt",
+  "stem": "visit_001",
+  "run": 1,
+  "tag": "",
+  "duration_s": 49.613,
+  "language": "ar",
+  "raw": {
+   "wer": 0.19626168224299065,
+   "cer": 0.04744525547445255,
+   "substitutions": 19,
+   "deletions": 0,
+   "insertions": 2,
+   "hits": 88,
+   "reference_words": 107,
+   "hypothesis_words": 109
+  },
+  "normalized": {
+   "wer": 0.1588785046728972,
+   "cer": 0.0364963503649635,
+   "substitutions": 15,
+   "deletions": 0,
+   "insertions": 2,
+   "hits": 92,
+   "reference_words": 107,
+   "hypothesis_words": 109
+  },
+  "terms_total": 16,
+  "terms_preserved": 13,
+  "terms_meaning_changed": [],
+  "terms_missing": [
+   "sym_dyspnea_report",
+   "med_dose",
+   "ref_form17"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": true,
+   "last_end_within_audio": true,
+   "words": 109,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted",
+  "baseline_file": "visit_001.run0.json",
+  "timestamp_agreement_with_baseline": {
+   "matched_words": 109,
+   "median_abs_start_diff_s": 0.0,
+   "p95_abs_start_diff_s": 0.0,
+   "share_within_0_5s": 1.0
+  }
+ },
+ {
+  "config": "ow_cpu_fp32_beam5_wt",
+  "stem": "visit_002",
+  "run": 0,
+  "tag": "",
+  "duration_s": 46.8475,
+  "language": "ar",
+  "raw": {
+   "wer": 0.2867647058823529,
+   "cer": 0.0955585464333782,
+   "substitutions": 33,
+   "deletions": 2,
+   "insertions": 4,
+   "hits": 101,
+   "reference_words": 136,
+   "hypothesis_words": 138
+  },
+  "normalized": {
+   "wer": 0.27205882352941174,
+   "cer": 0.0901749663526245,
+   "substitutions": 31,
+   "deletions": 2,
+   "insertions": 4,
+   "hits": 103,
+   "reference_words": 136,
+   "hypothesis_words": 138
+  },
+  "terms_total": 22,
+  "terms_preserved": 12,
+  "terms_meaning_changed": [],
+  "terms_missing": [
+   "sym_abdominal_pain",
+   "sym_nausea",
+   "sym_dizziness",
+   "neg_vomiting",
+   "med_metformin",
+   "med_metformin_dose",
+   "allergy_penicillin",
+   "lab_kidney_function",
+   "hc_kupat_holim",
+   "ref_referral"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": true,
+   "last_end_within_audio": true,
+   "words": 138,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted"
+ },
+ {
+  "config": "ow_cpu_fp32_beam5_wt",
+  "stem": "visit_002",
+  "run": 1,
+  "tag": "",
+  "duration_s": 46.8475,
+  "language": "ar",
+  "raw": {
+   "wer": 0.2867647058823529,
+   "cer": 0.0955585464333782,
+   "substitutions": 33,
+   "deletions": 2,
+   "insertions": 4,
+   "hits": 101,
+   "reference_words": 136,
+   "hypothesis_words": 138
+  },
+  "normalized": {
+   "wer": 0.27205882352941174,
+   "cer": 0.0901749663526245,
+   "substitutions": 31,
+   "deletions": 2,
+   "insertions": 4,
+   "hits": 103,
+   "reference_words": 136,
+   "hypothesis_words": 138
+  },
+  "terms_total": 22,
+  "terms_preserved": 12,
+  "terms_meaning_changed": [],
+  "terms_missing": [
+   "sym_abdominal_pain",
+   "sym_nausea",
+   "sym_dizziness",
+   "neg_vomiting",
+   "med_metformin",
+   "med_metformin_dose",
+   "allergy_penicillin",
+   "lab_kidney_function",
+   "hc_kupat_holim",
+   "ref_referral"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": true,
+   "last_end_within_audio": true,
+   "words": 138,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted",
+  "baseline_file": "visit_002.run0.json",
+  "timestamp_agreement_with_baseline": {
+   "matched_words": 138,
+   "median_abs_start_diff_s": 0.0,
+   "p95_abs_start_diff_s": 0.0,
+   "share_within_0_5s": 1.0
+  }
+ },
+ {
+  "config": "ow_cpu_fp32_beam5_wt",
+  "stem": "visit_003",
+  "run": 0,
+  "tag": "",
+  "duration_s": 92.8679375,
+  "language": "ar",
+  "raw": {
+   "wer": 0.245,
+   "cer": 0.06699029126213592,
+   "substitutions": 42,
+   "deletions": 4,
+   "insertions": 3,
+   "hits": 154,
+   "reference_words": 200,
+   "hypothesis_words": 199
+  },
+  "normalized": {
+   "wer": 0.205,
+   "cer": 0.05744888023369036,
+   "substitutions": 34,
+   "deletions": 4,
+   "insertions": 3,
+   "hits": 162,
+   "reference_words": 200,
+   "hypothesis_words": 199
+  },
+  "terms_total": 33,
+  "terms_preserved": 24,
+  "terms_meaning_changed": [
+   "neg_urinary_difficulty"
+  ],
+  "terms_missing": [
+   "sym_worse_on_rising",
+   "sym_radiation_left_leg",
+   "neg_paresthesia_khadar",
+   "med_amlodipine",
+   "med_paracetamol_frequency",
+   "allergy_ibuprofen",
+   "med_ibuprofen_name",
+   "ref_physiotherapy_conditional"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": false,
+   "last_end_within_audio": true,
+   "words": 199,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted"
+ },
+ {
+  "config": "ow_cpu_fp32_beam5_wt",
+  "stem": "visit_003",
+  "run": 1,
+  "tag": "",
+  "duration_s": 92.8679375,
+  "language": "ar",
+  "raw": {
+   "wer": 0.245,
+   "cer": 0.06699029126213592,
+   "substitutions": 42,
+   "deletions": 4,
+   "insertions": 3,
+   "hits": 154,
+   "reference_words": 200,
+   "hypothesis_words": 199
+  },
+  "normalized": {
+   "wer": 0.205,
+   "cer": 0.05744888023369036,
+   "substitutions": 34,
+   "deletions": 4,
+   "insertions": 3,
+   "hits": 162,
+   "reference_words": 200,
+   "hypothesis_words": 199
+  },
+  "terms_total": 33,
+  "terms_preserved": 24,
+  "terms_meaning_changed": [
+   "neg_urinary_difficulty"
+  ],
+  "terms_missing": [
+   "sym_worse_on_rising",
+   "sym_radiation_left_leg",
+   "neg_paresthesia_khadar",
+   "med_amlodipine",
+   "med_paracetamol_frequency",
+   "allergy_ibuprofen",
+   "med_ibuprofen_name",
+   "ref_physiotherapy_conditional"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": false,
+   "last_end_within_audio": true,
+   "words": 199,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted",
+  "baseline_file": "visit_003.run0.json",
+  "timestamp_agreement_with_baseline": {
+   "matched_words": 199,
+   "median_abs_start_diff_s": 0.0,
+   "p95_abs_start_diff_s": 0.0,
+   "share_within_0_5s": 1.0
+  }
+ },
+ {
+  "config": "ow_mps_fp16_greedy_wt",
+  "stem": "visit_001",
+  "run": 0,
+  "tag": "",
+  "duration_s": 49.613,
+  "language": "ar",
+  "raw": {
+   "wer": 0.19626168224299065,
+   "cer": 0.04562043795620438,
+   "substitutions": 19,
+   "deletions": 0,
+   "insertions": 2,
+   "hits": 88,
+   "reference_words": 107,
+   "hypothesis_words": 109
+  },
+  "normalized": {
+   "wer": 0.1588785046728972,
+   "cer": 0.0364963503649635,
+   "substitutions": 15,
+   "deletions": 0,
+   "insertions": 2,
+   "hits": 92,
+   "reference_words": 107,
+   "hypothesis_words": 109
+  },
+  "terms_total": 16,
+  "terms_preserved": 13,
+  "terms_meaning_changed": [],
+  "terms_missing": [
+   "sym_dyspnea_report",
+   "med_dose",
+   "ref_form17"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": true,
+   "last_end_within_audio": true,
+   "words": 109,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted",
+  "baseline_file": "visit_001.run0.json",
+  "timestamp_agreement_with_baseline": {
+   "matched_words": 108,
+   "median_abs_start_diff_s": 0.0,
+   "p95_abs_start_diff_s": 0.0,
+   "share_within_0_5s": 1.0
+  }
+ },
+ {
+  "config": "ow_mps_fp16_greedy_wt",
+  "stem": "visit_001",
+  "run": 1,
+  "tag": "",
+  "duration_s": 49.613,
+  "language": "ar",
+  "raw": {
+   "wer": 0.19626168224299065,
+   "cer": 0.04562043795620438,
+   "substitutions": 19,
+   "deletions": 0,
+   "insertions": 2,
+   "hits": 88,
+   "reference_words": 107,
+   "hypothesis_words": 109
+  },
+  "normalized": {
+   "wer": 0.1588785046728972,
+   "cer": 0.0364963503649635,
+   "substitutions": 15,
+   "deletions": 0,
+   "insertions": 2,
+   "hits": 92,
+   "reference_words": 107,
+   "hypothesis_words": 109
+  },
+  "terms_total": 16,
+  "terms_preserved": 13,
+  "terms_meaning_changed": [],
+  "terms_missing": [
+   "sym_dyspnea_report",
+   "med_dose",
+   "ref_form17"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": true,
+   "last_end_within_audio": true,
+   "words": 109,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted",
+  "baseline_file": "visit_001.run0.json",
+  "timestamp_agreement_with_baseline": {
+   "matched_words": 108,
+   "median_abs_start_diff_s": 0.0,
+   "p95_abs_start_diff_s": 0.0,
+   "share_within_0_5s": 1.0
+  }
+ },
+ {
+  "config": "ow_mps_fp16_greedy_wt",
+  "stem": "visit_002",
+  "run": 0,
+  "tag": "",
+  "duration_s": 46.8475,
+  "language": "ar",
+  "raw": {
+   "wer": 0.2867647058823529,
+   "cer": 0.09825033647375504,
+   "substitutions": 33,
+   "deletions": 2,
+   "insertions": 4,
+   "hits": 101,
+   "reference_words": 136,
+   "hypothesis_words": 138
+  },
+  "normalized": {
+   "wer": 0.27205882352941174,
+   "cer": 0.09286675639300135,
+   "substitutions": 31,
+   "deletions": 2,
+   "insertions": 4,
+   "hits": 103,
+   "reference_words": 136,
+   "hypothesis_words": 138
+  },
+  "terms_total": 22,
+  "terms_preserved": 12,
+  "terms_meaning_changed": [],
+  "terms_missing": [
+   "sym_abdominal_pain",
+   "sym_nausea",
+   "sym_dizziness",
+   "neg_vomiting",
+   "med_metformin",
+   "med_metformin_dose",
+   "allergy_penicillin",
+   "lab_kidney_function",
+   "hc_kupat_holim",
+   "ref_referral"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": true,
+   "last_end_within_audio": true,
+   "words": 138,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted",
+  "baseline_file": "visit_002.run0.json",
+  "timestamp_agreement_with_baseline": {
+   "matched_words": 136,
+   "median_abs_start_diff_s": 0.0,
+   "p95_abs_start_diff_s": 0.0,
+   "share_within_0_5s": 1.0
+  }
+ },
+ {
+  "config": "ow_mps_fp16_greedy_wt",
+  "stem": "visit_002",
+  "run": 1,
+  "tag": "",
+  "duration_s": 46.8475,
+  "language": "ar",
+  "raw": {
+   "wer": 0.2867647058823529,
+   "cer": 0.09825033647375504,
+   "substitutions": 33,
+   "deletions": 2,
+   "insertions": 4,
+   "hits": 101,
+   "reference_words": 136,
+   "hypothesis_words": 138
+  },
+  "normalized": {
+   "wer": 0.27205882352941174,
+   "cer": 0.09286675639300135,
+   "substitutions": 31,
+   "deletions": 2,
+   "insertions": 4,
+   "hits": 103,
+   "reference_words": 136,
+   "hypothesis_words": 138
+  },
+  "terms_total": 22,
+  "terms_preserved": 12,
+  "terms_meaning_changed": [],
+  "terms_missing": [
+   "sym_abdominal_pain",
+   "sym_nausea",
+   "sym_dizziness",
+   "neg_vomiting",
+   "med_metformin",
+   "med_metformin_dose",
+   "allergy_penicillin",
+   "lab_kidney_function",
+   "hc_kupat_holim",
+   "ref_referral"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": true,
+   "last_end_within_audio": true,
+   "words": 138,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted",
+  "baseline_file": "visit_002.run0.json",
+  "timestamp_agreement_with_baseline": {
+   "matched_words": 136,
+   "median_abs_start_diff_s": 0.0,
+   "p95_abs_start_diff_s": 0.0,
+   "share_within_0_5s": 1.0
+  }
+ },
+ {
+  "config": "ow_mps_fp16_greedy_wt",
+  "stem": "visit_003",
+  "run": 0,
+  "tag": "",
+  "duration_s": 92.8679375,
+  "language": "ar",
+  "raw": {
+   "wer": 0.245,
+   "cer": 0.06699029126213592,
+   "substitutions": 42,
+   "deletions": 4,
+   "insertions": 3,
+   "hits": 154,
+   "reference_words": 200,
+   "hypothesis_words": 199
+  },
+  "normalized": {
+   "wer": 0.205,
+   "cer": 0.05744888023369036,
+   "substitutions": 34,
+   "deletions": 4,
+   "insertions": 3,
+   "hits": 162,
+   "reference_words": 200,
+   "hypothesis_words": 199
+  },
+  "terms_total": 33,
+  "terms_preserved": 24,
+  "terms_meaning_changed": [
+   "neg_urinary_difficulty"
+  ],
+  "terms_missing": [
+   "sym_worse_on_rising",
+   "sym_radiation_left_leg",
+   "neg_paresthesia_khadar",
+   "med_amlodipine",
+   "med_paracetamol_frequency",
+   "allergy_ibuprofen",
+   "med_ibuprofen_name",
+   "ref_physiotherapy_conditional"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": false,
+   "last_end_within_audio": true,
+   "words": 199,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted",
+  "baseline_file": "visit_003.run0.json",
+  "timestamp_agreement_with_baseline": {
+   "matched_words": 199,
+   "median_abs_start_diff_s": 0.0,
+   "p95_abs_start_diff_s": 0.0,
+   "share_within_0_5s": 1.0
+  }
+ },
+ {
+  "config": "ow_mps_fp16_greedy_wt",
+  "stem": "visit_003",
+  "run": 1,
+  "tag": "",
+  "duration_s": 92.8679375,
+  "language": "ar",
+  "raw": {
+   "wer": 0.245,
+   "cer": 0.06699029126213592,
+   "substitutions": 42,
+   "deletions": 4,
+   "insertions": 3,
+   "hits": 154,
+   "reference_words": 200,
+   "hypothesis_words": 199
+  },
+  "normalized": {
+   "wer": 0.205,
+   "cer": 0.05744888023369036,
+   "substitutions": 34,
+   "deletions": 4,
+   "insertions": 3,
+   "hits": 162,
+   "reference_words": 200,
+   "hypothesis_words": 199
+  },
+  "terms_total": 33,
+  "terms_preserved": 24,
+  "terms_meaning_changed": [
+   "neg_urinary_difficulty"
+  ],
+  "terms_missing": [
+   "sym_worse_on_rising",
+   "sym_radiation_left_leg",
+   "neg_paresthesia_khadar",
+   "med_amlodipine",
+   "med_paracetamol_frequency",
+   "allergy_ibuprofen",
+   "med_ibuprofen_name",
+   "ref_physiotherapy_conditional"
+  ],
+  "timestamps": {
+   "segments_in_time_order": true,
+   "words_inside_segments": false,
+   "last_end_within_audio": true,
+   "words": 199,
+   "words_with_probability_pct": 100.0,
+   "empty_segments": 0,
+   "repeated_consecutive_segments": 0
+  },
+  "pipeline": "accepted",
+  "baseline_file": "visit_003.run0.json",
+  "timestamp_agreement_with_baseline": {
+   "matched_words": 199,
+   "median_abs_start_diff_s": 0.0,
+   "p95_abs_start_diff_s": 0.0,
+   "share_within_0_5s": 1.0
+  }
+ }
+]

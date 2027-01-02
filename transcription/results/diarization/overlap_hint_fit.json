@@ -1,0 +1,145 @@
+{
+ "method": "leave-one-visit-out",
+ "features": [
+  "residual",
+  "second_component",
+  "log_duration",
+  "abuts_before",
+  "abuts_after",
+  "change_before",
+  "change_after",
+  "gap_before",
+  "gap_after",
+  "word_probability"
+ ],
+ "visits": {
+  "visit_004": {
+   "segments": 188,
+   "hints": 11,
+   "hints_right": 2,
+   "overlapping": 21,
+   "overlapping_flagged": 0,
+   "overlapping_marked": 2,
+   "seconds": 13.0,
+   "seconds_flagged": 0.0,
+   "seconds_marked": 1.64
+  },
+  "visit_005": {
+   "segments": 351,
+   "hints": 18,
+   "hints_right": 8,
+   "overlapping": 32,
+   "overlapping_flagged": 7,
+   "overlapping_marked": 11,
+   "seconds": 15.690000000000001,
+   "seconds_flagged": 3.18,
+   "seconds_marked": 4.95
+  },
+  "visit_006": {
+   "segments": 159,
+   "hints": 15,
+   "hints_right": 3,
+   "overlapping": 28,
+   "overlapping_flagged": 0,
+   "overlapping_marked": 3,
+   "seconds": 23.099999999999998,
+   "seconds_flagged": 0.12,
+   "seconds_marked": 4.540000000000001
+  },
+  "visit_007": {
+   "segments": 250,
+   "hints": 16,
+   "hints_right": 10,
+   "overlapping": 51,
+   "overlapping_flagged": 10,
+   "overlapping_marked": 14,
+   "seconds": 33.35,
+   "seconds_flagged": 4.79,
+   "seconds_marked": 6.76
+  },
+  "visit_009": {
+   "segments": 84,
+   "hints": 12,
+   "hints_right": 2,
+   "overlapping": 13,
+   "overlapping_flagged": 3,
+   "overlapping_marked": 3,
+   "seconds": 11.16,
+   "seconds_flagged": 4.47,
+   "seconds_marked": 4.640000000000001
+  },
+  "visit_010": {
+   "segments": 233,
+   "hints": 34,
+   "hints_right": 16,
+   "overlapping": 57,
+   "overlapping_flagged": 16,
+   "overlapping_marked": 24,
+   "seconds": 34.5,
+   "seconds_flagged": 8.09,
+   "seconds_marked": 14.670000000000003
+  },
+  "visit_011": {
+   "segments": 184,
+   "hints": 10,
+   "hints_right": 3,
+   "overlapping": 19,
+   "overlapping_flagged": 3,
+   "overlapping_marked": 4,
+   "seconds": 11.239999999999998,
+   "seconds_flagged": 1.4200000000000002,
+   "seconds_marked": 2.02
+  }
+ },
+ "total": {
+  "segments": 1449,
+  "hints": 116,
+  "hints_right": 44,
+  "overlapping": 221,
+  "overlapping_flagged": 39,
+  "overlapping_marked": 61,
+  "seconds": 142.04000000000002,
+  "seconds_flagged": 22.07,
+  "seconds_marked": 39.220000000000006
+ },
+ "model": {
+  "mean": [
+   0.6886,
+   0.0219,
+   0.3203,
+   0.0622,
+   0.0622,
+   0.4748,
+   0.4748,
+   0.6214,
+   0.6214,
+   0.875
+  ],
+  "scale": [
+   0.1726,
+   0.0788,
+   0.9514,
+   0.1546,
+   0.1546,
+   0.4994,
+   0.4994,
+   0.5756,
+   0.5756,
+   0.1813
+  ],
+  "weights": [
+   0.3,
+   0.4939,
+   0.4325,
+   0.1882,
+   0.0759,
+   0.0135,
+   0.2675,
+   -0.2603,
+   -0.1408,
+   -0.2632
+  ],
+  "bias": -0.2337,
+  "threshold": 0.9329
+ }
+}

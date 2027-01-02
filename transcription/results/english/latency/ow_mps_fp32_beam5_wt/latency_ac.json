@@ -1,0 +1,71 @@
+{
+ "config": "ow_mps_fp32_beam5_wt",
+ "runtime": "ow",
+ "device_requested": "mps",
+ "device_used": "mps:0",
+ "fp16": false,
+ "decoding": "beam 5",
+ "word_timestamps": true,
+ "options": {
+  "language": "en",
+  "task": "transcribe",
+  "word_timestamps": true,
+  "fp16": false,
+  "verbose": null,
+  "beam_size": 5,
+  "best_of": 5
+ },
+ "load_seconds": 2.961,
+ "process_start_to_model_ready_seconds": 3.421,
+ "runtime_workarounds": [
+  "whisper.timing.dtw computed on CPU (float64 not supported on MPS)"
+ ],
+ "files": [
+  {
+   "audio": "data/sample_audio/excerpts/visit_010_480s/audio.wav",
+   "stem": "visit_010_480s",
+   "duration_seconds": 483.18,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": true,
+     "decode_seconds": 0.129,
+     "asr_seconds": 124.693,
+     "segmentation_ms": null,
+     "guardrails_ms": null,
+     "total_seconds": 124.822,
+     "total_with_load_seconds": 127.783,
+     "rtf_asr": 0.2581,
+     "rtf_total": 0.2583,
+     "segments": 89,
+     "pipeline_error": "TranscriptValidationError: Transcript validation failed:\n  - seg_0204: end 498.02 beyond audio duration 483.18\n  - seg_0205: end 504.02 beyond audio duration 483.18\n  - seg_0206: segments not in time order (after seg_0205)\n  - segmentation: the Whisper segments do not match asr.raw_text"
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.089,
+     "asr_seconds": 119.119,
+     "segmentation_ms": 21.08,
+     "guardrails_ms": 95.61,
+     "total_seconds": 119.325,
+     "total_with_load_seconds": 119.325,
+     "rtf_asr": 0.2465,
+     "rtf_total": 0.247,
+     "segments": 82,
+     "units": 200,
+     "warnings": 182
+    }
+   ],
+   "outputs_identical_across_runs": false
+  }
+ ],
+ "peak_rss_mb": 5191.1,
+ "gpu_peak_mb": 5323.7,
+ "environment": {
+  "python": "3.12.16",
+  "machine": "arm64",
+  "chip": "Apple M5"
+ }
+}

@@ -1,0 +1,227 @@
+{
+ "config": "ow_cpu_fp32_beam5_wt",
+ "runtime": "ow",
+ "device_requested": "cpu",
+ "device_used": "cpu",
+ "fp16": false,
+ "decoding": "beam 5",
+ "word_timestamps": true,
+ "options": {
+  "language": "en",
+  "task": "transcribe",
+  "word_timestamps": true,
+  "fp16": false,
+  "verbose": null,
+  "beam_size": 5,
+  "best_of": 5
+ },
+ "load_seconds": 2.307,
+ "process_start_to_model_ready_seconds": 2.76,
+ "runtime_workarounds": [],
+ "files": [
+  {
+   "audio": "data/sample_audio/excerpts/visit_010_060s/audio.wav",
+   "stem": "visit_010_060s",
+   "duration_seconds": 49.91,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": true,
+     "decode_seconds": 0.047,
+     "asr_seconds": 13.424,
+     "segmentation_ms": 6.48,
+     "guardrails_ms": 24.75,
+     "total_seconds": 13.502,
+     "total_with_load_seconds": 15.809,
+     "rtf_asr": 0.269,
+     "rtf_total": 0.2705,
+     "segments": 2,
+     "units": 25,
+     "warnings": 11
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.035,
+     "asr_seconds": 12.974,
+     "segmentation_ms": 1.8,
+     "guardrails_ms": 9.91,
+     "total_seconds": 13.021,
+     "total_with_load_seconds": 13.021,
+     "rtf_asr": 0.26,
+     "rtf_total": 0.2609,
+     "segments": 2,
+     "units": 25,
+     "warnings": 11
+    }
+   ],
+   "outputs_identical_across_runs": true
+  },
+  {
+   "audio": "data/sample_audio/excerpts/visit_010_180s/audio.wav",
+   "stem": "visit_010_180s",
+   "duration_seconds": 180.62,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.051,
+     "asr_seconds": 114.329,
+     "segmentation_ms": 6.54,
+     "guardrails_ms": 31.13,
+     "total_seconds": 114.418,
+     "total_with_load_seconds": 114.418,
+     "rtf_asr": 0.633,
+     "rtf_total": 0.6335,
+     "segments": 13,
+     "units": 68,
+     "warnings": 64
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.053,
+     "asr_seconds": 113.816,
+     "segmentation_ms": 6.19,
+     "guardrails_ms": 32.34,
+     "total_seconds": 113.907,
+     "total_with_load_seconds": 113.907,
+     "rtf_asr": 0.6301,
+     "rtf_total": 0.6306,
+     "segments": 15,
+     "units": 70,
+     "warnings": 67
+    }
+   ],
+   "outputs_identical_across_runs": false
+  },
+  {
+   "audio": "data/sample_audio/excerpts/visit_010_300s/audio.wav",
+   "stem": "visit_010_300s",
+   "duration_seconds": 303.24,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.067,
+     "asr_seconds": 149.043,
+     "segmentation_ms": 12.13,
+     "guardrails_ms": 61.7,
+     "total_seconds": 149.184,
+     "total_with_load_seconds": 149.184,
+     "rtf_asr": 0.4915,
+     "rtf_total": 0.492,
+     "segments": 36,
+     "units": 126,
+     "warnings": 122
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.068,
+     "asr_seconds": 138.74,
+     "segmentation_ms": null,
+     "guardrails_ms": null,
+     "total_seconds": 138.808,
+     "total_with_load_seconds": 138.808,
+     "rtf_asr": 0.4575,
+     "rtf_total": 0.4578,
+     "segments": 47,
+     "pipeline_error": "TranscriptValidationError: Transcript validation failed:\n  - seg_0135: segments not in time order (after seg_0134)"
+    }
+   ],
+   "outputs_identical_across_runs": false
+  },
+  {
+   "audio": "data/sample_audio/excerpts/visit_010_480s/audio.wav",
+   "stem": "visit_010_480s",
+   "duration_seconds": 483.18,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.1,
+     "asr_seconds": 212.661,
+     "segmentation_ms": null,
+     "guardrails_ms": null,
+     "total_seconds": 212.762,
+     "total_with_load_seconds": 212.762,
+     "rtf_asr": 0.4401,
+     "rtf_total": 0.4403,
+     "segments": 86,
+     "pipeline_error": "TranscriptValidationError: Transcript validation failed:\n  - seg_0203: segments not in time order (after seg_0202)"
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.099,
+     "asr_seconds": 217.749,
+     "segmentation_ms": null,
+     "guardrails_ms": null,
+     "total_seconds": 217.847,
+     "total_with_load_seconds": 217.847,
+     "rtf_asr": 0.4507,
+     "rtf_total": 0.4509,
+     "segments": 83,
+     "pipeline_error": "TranscriptValidationError: Transcript validation failed:\n  - seg_0200: segments not in time order (after seg_0199)"
+    }
+   ],
+   "outputs_identical_across_runs": false
+  },
+  {
+   "audio": "data/sample_audio/visit_010/full_visit.wav",
+   "stem": "visit_010",
+   "duration_seconds": 582.12,
+   "runs": [
+    {
+     "run": 0,
+     "kind": "cold",
+     "first_run_in_process": false,
+     "decode_seconds": 0.106,
+     "asr_seconds": 186.665,
+     "segmentation_ms": 25.0,
+     "guardrails_ms": 114.06,
+     "total_seconds": 186.91,
+     "total_with_load_seconds": 186.91,
+     "rtf_asr": 0.3207,
+     "rtf_total": 0.3211,
+     "segments": 106,
+     "units": 237,
+     "warnings": 203
+    },
+    {
+     "run": 1,
+     "kind": "warm",
+     "first_run_in_process": false,
+     "decode_seconds": 0.102,
+     "asr_seconds": 186.012,
+     "segmentation_ms": 25.02,
+     "guardrails_ms": 125.3,
+     "total_seconds": 186.264,
+     "total_with_load_seconds": 186.264,
+     "rtf_asr": 0.3195,
+     "rtf_total": 0.32,
+     "segments": 106,
+     "units": 237,
+     "warnings": 203
+    }
+   ],
+   "outputs_identical_across_runs": true
+  }
+ ],
+ "peak_rss_mb": 6428.4,
+ "gpu_peak_mb": null,
+ "environment": {
+  "python": "3.12.16",
+  "machine": "arm64",
+  "chip": "Apple M5"
+ }
+}

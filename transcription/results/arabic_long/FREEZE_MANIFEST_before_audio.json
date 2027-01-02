@@ -1,0 +1,16 @@
+{
+ "frozen_at": "2026-12-18T16:03:07",
+ "note": "Frozen BEFORE any audio, ASR or guardrails run on the Arabic long scenarios (held-out test of guardrails 0.5.0 / lexicon 0.4.0).",
+ "files": {
+  "data/sample_audio/arabic_synthetic/ar_long_01/critical_terms.json": "9ca5b8b13226f18982907f6adc88930cac9577f0b26517cfdd36d20f54989a5f",
+  "data/sample_audio/arabic_synthetic/ar_long_01/ground_truth.txt": "386e441f2c8199b19b1244398e0a7fd6dc9f5851cad2c697ef8231137c93ecf7",
+  "data/sample_audio/arabic_synthetic/ar_long_01/script.json": "3ce52c4d2dc5740104b97ab72bd8e77692565ad24b982c420c80be230e7e17dd",
+  "data/sample_audio/arabic_synthetic/ar_long_02/critical_terms.json": "197d5e9470be2dfa6522f5f5f12fd38d209784d57aa14160c4bf81f7cdcce420",
+  "data/sample_audio/arabic_synthetic/ar_long_02/ground_truth.txt": "b8a02293c8750453aa5bf199a00486a9592e39dbb1eba1eb62e3969bc1662ac6",
+  "data/sample_audio/arabic_synthetic/ar_long_02/script.json": "e6afa861d7966b79593b689bdf832ed0e7368101cbe0a93ad34716c1ed632917",
+  "transcription/results/arabic_long/expected_findings_arabic_long.json": "2827fdd65a89065265b7a05d00277d40c340c63482d0a77591e091ef58af1b7a",
+  "transcription/guardrails.py": "152a5187364794e04b376d621d5971ab3a212d9ea2285f9179a5e8df2300ba39",
+  "transcription/medical_lexicon.json": "e21b4e24cfb60600ca9f1fc0d899af8a7379efe1a4312cf0346e14c8895378fc",
+  "transcription/prepare_arabic_long_scenarios.py": "9134b0f21c0e02c7123ebdc5db80c7939adca8d22f98d1515c2dbcc72d9c53cb"
+ }
+}

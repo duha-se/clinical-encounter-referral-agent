@@ -1,0 +1,1076 @@
+{
+ "model": "speechbrain/spkrec-ecapa-voxceleb",
+ "diarization_version": "0.2.0",
+ "config": {
+  "chunk_target_s": 2.0,
+  "chunk_max_gap_s": 0.6,
+  "reliable_chunk_s": 1.0,
+  "pad_s": 0.1,
+  "merge_similarity": 0.35,
+  "major_cluster_share": 0.08,
+  "fragment_merge_similarity": 0.2,
+  "assign_min_similarity": 0.25,
+  "margin_min": 0.1,
+  "overlap_second_min": 0.3,
+  "dominant_share": 0.85,
+  "role_margin": 0.25,
+  "role_min_evidence": 3,
+  "close_min_chunks": 30,
+  "close_min_explained": 0.22,
+  "close_min_coherence": 0.85,
+  "close_min_pairs": 8,
+  "close_min_share": 0.15,
+  "overlap_hint_min": 0.9329,
+  "overlap_hint_languages": [
+   "en"
+  ],
+  "overlap_hint_max_share": 0.15
+ },
+ "prediction": "whisper_turbo_mps",
+ "segmentation": "sentence",
+ "groups": {
+  "en_primock57_human": [
+   {
+    "name": "visit_004",
+    "audio_seconds": 563.3,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 3,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.9987,
+    "segments": 188,
+    "segments_auto": 178,
+    "segments_flagged": 10,
+    "flag_reasons": {
+     "additional_speaker": 1,
+     "uncertain": 9
+    },
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 17,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 19,
+    "truth_mixed_flagged": 2,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 252.66,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 138.22,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     },
+     {
+      "id": "S3",
+      "seconds": 2.74,
+      "kind": "additional",
+      "truth": "patient",
+      "proposed_role": "unknown",
+      "role_correct": null
+     }
+    ],
+    "segment_roles_proposed": 161,
+    "segment_roles_correct": 161,
+    "segment_roles_wrong": 0,
+    "overlap_words": 60,
+    "overlap_words_in_flagged_segments": 2,
+    "diarization_seconds": 3.07,
+    "embed_seconds": 3.049,
+    "chunks": 262,
+    "prediction": "whisper_turbo_mps"
+   },
+   {
+    "name": "visit_005",
+    "audio_seconds": 662.5,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.9885,
+    "segments": 350,
+    "segments_auto": 305,
+    "segments_flagged": 45,
+    "flag_reasons": {
+     "possible_overlap": 1,
+     "uncertain": 44
+    },
+    "auto_segment_accuracy": 0.9929,
+    "auto_segments_truly_mixed_not_flagged": 24,
+    "auto_segments_wrong_speaker": [
+     {
+      "truth": "doctor",
+      "truth_role": "doctor",
+      "truth_mixed": false,
+      "status": "proposed",
+      "cluster": "S2",
+      "mapped": "patient",
+      "proposed_role": "patient"
+     },
+     {
+      "truth": "doctor",
+      "truth_role": "doctor",
+      "truth_mixed": false,
+      "status": "proposed",
+      "cluster": "S2",
+      "mapped": "patient",
+      "proposed_role": "patient"
+     }
+    ],
+    "truth_mixed_segments": 33,
+    "truth_mixed_flagged": 9,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 259.4,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 186.32,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     }
+    ],
+    "segment_roles_proposed": 281,
+    "segment_roles_correct": 279,
+    "segment_roles_wrong": 2,
+    "overlap_words": 65,
+    "overlap_words_in_flagged_segments": 15,
+    "diarization_seconds": 4.14,
+    "embed_seconds": 4.107,
+    "chunks": 399,
+    "prediction": "whisper_turbo"
+   },
+   {
+    "name": "visit_006",
+    "audio_seconds": 614.6,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 1.0,
+    "segments": 158,
+    "segments_auto": 154,
+    "segments_flagged": 4,
+    "flag_reasons": {
+     "possible_overlap": 1,
+     "uncertain": 3
+    },
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 25,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 27,
+    "truth_mixed_flagged": 2,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 267.09,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 225.04,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     }
+    ],
+    "segment_roles_proposed": 129,
+    "segment_roles_correct": 129,
+    "segment_roles_wrong": 0,
+    "overlap_words": 78,
+    "overlap_words_in_flagged_segments": 1,
+    "diarization_seconds": 3.55,
+    "embed_seconds": 3.53,
+    "chunks": 278,
+    "prediction": "whisper_turbo"
+   },
+   {
+    "name": "visit_007",
+    "audio_seconds": 541.6,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.9964,
+    "segments": 250,
+    "segments_auto": 213,
+    "segments_flagged": 37,
+    "flag_reasons": {
+     "uncertain": 37
+    },
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 38,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 52,
+    "truth_mixed_flagged": 14,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 276.12,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 122.1,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     }
+    ],
+    "segment_roles_proposed": 175,
+    "segment_roles_correct": 175,
+    "segment_roles_wrong": 0,
+    "overlap_words": 136,
+    "overlap_words_in_flagged_segments": 22,
+    "diarization_seconds": 3.46,
+    "embed_seconds": 3.436,
+    "chunks": 315,
+    "prediction": "whisper_turbo_mps"
+   },
+   {
+    "name": "visit_008",
+    "skipped": "no stored Whisper Turbo output (not transcribed: over 10 minutes)"
+   },
+   {
+    "name": "visit_009",
+    "audio_seconds": 432.2,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 3,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.9117,
+    "segments": 84,
+    "segments_auto": 76,
+    "segments_flagged": 8,
+    "flag_reasons": {
+     "additional_speaker": 1,
+     "mixed": 4,
+     "possible_overlap": 3
+    },
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 25,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 30,
+    "truth_mixed_flagged": 5,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 208.2,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 185.41,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     },
+     {
+      "id": "S3",
+      "seconds": 2.4,
+      "kind": "additional",
+      "truth": "patient",
+      "proposed_role": "unknown",
+      "role_correct": null
+     }
+    ],
+    "segment_roles_proposed": 51,
+    "segment_roles_correct": 51,
+    "segment_roles_wrong": 0,
+    "overlap_words": 43,
+    "overlap_words_in_flagged_segments": 12,
+    "diarization_seconds": 2.55,
+    "embed_seconds": 2.539,
+    "chunks": 185,
+    "prediction": "whisper_turbo_mps"
+   },
+   {
+    "name": "visit_010",
+    "audio_seconds": 582.1,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.9891,
+    "segments": 233,
+    "segments_auto": 189,
+    "segments_flagged": 44,
+    "flag_reasons": {
+     "mixed": 1,
+     "possible_overlap": 2,
+     "uncertain": 41
+    },
+    "auto_segment_accuracy": 0.9935,
+    "auto_segments_truly_mixed_not_flagged": 34,
+    "auto_segments_wrong_speaker": [
+     {
+      "truth": "patient",
+      "truth_role": "patient",
+      "truth_mixed": false,
+      "status": "proposed",
+      "cluster": "S2",
+      "mapped": "doctor",
+      "proposed_role": "doctor"
+     }
+    ],
+    "truth_mixed_segments": 55,
+    "truth_mixed_flagged": 21,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 264.2,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 165.78,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     }
+    ],
+    "segment_roles_proposed": 155,
+    "segment_roles_correct": 154,
+    "segment_roles_wrong": 1,
+    "overlap_words": 132,
+    "overlap_words_in_flagged_segments": 30,
+    "diarization_seconds": 3.57,
+    "embed_seconds": 3.55,
+    "chunks": 305,
+    "prediction": "whisper_turbo_mps"
+   },
+   {
+    "name": "visit_011",
+    "audio_seconds": 445.6,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.9979,
+    "segments": 184,
+    "segments_auto": 176,
+    "segments_flagged": 8,
+    "flag_reasons": {
+     "possible_overlap": 1,
+     "uncertain": 7
+    },
+    "auto_segment_accuracy": 0.9938,
+    "auto_segments_truly_mixed_not_flagged": 15,
+    "auto_segments_wrong_speaker": [
+     {
+      "truth": "doctor",
+      "truth_role": "doctor",
+      "truth_mixed": false,
+      "status": "proposed",
+      "cluster": "S2",
+      "mapped": "patient",
+      "proposed_role": "patient"
+     }
+    ],
+    "truth_mixed_segments": 19,
+    "truth_mixed_flagged": 4,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 233.08,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 85.92,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     }
+    ],
+    "segment_roles_proposed": 161,
+    "segment_roles_correct": 160,
+    "segment_roles_wrong": 1,
+    "overlap_words": 49,
+    "overlap_words_in_flagged_segments": 4,
+    "diarization_seconds": 3.0,
+    "embed_seconds": 2.985,
+    "chunks": 229,
+    "prediction": "whisper_turbo_mps"
+   }
+  ],
+  "ar_two_tts_voices": [
+   {
+    "name": "visit_002",
+    "audio_seconds": 46.8,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 1.0,
+    "segments": 20,
+    "segments_auto": 20,
+    "segments_flagged": 0,
+    "flag_reasons": {},
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 0,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 0,
+    "truth_mixed_flagged": 0,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 24.96,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 21.66,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     }
+    ],
+    "segment_roles_proposed": 20,
+    "segment_roles_correct": 20,
+    "segment_roles_wrong": 0,
+    "overlap_words": 6,
+    "overlap_words_in_flagged_segments": 0,
+    "diarization_seconds": 0.39,
+    "embed_seconds": 0.386,
+    "chunks": 28,
+    "prediction": "whisper_turbo_mps"
+   },
+   {
+    "name": "visit_003",
+    "audio_seconds": 92.9,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 1,
+    "main_clusters": 1,
+    "word_attribution_accuracy": 0.6,
+    "segments": 18,
+    "segments_auto": 0,
+    "segments_flagged": 18,
+    "flag_reasons": {
+     "uncertain": 18
+    },
+    "auto_segment_accuracy": 0.0,
+    "auto_segments_truly_mixed_not_flagged": 0,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 10,
+    "truth_mixed_flagged": 10,
+    "roles_status": "no_two_main_speakers",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 91.88,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "unknown",
+      "role_correct": null
+     }
+    ],
+    "segment_roles_proposed": 0,
+    "segment_roles_correct": 0,
+    "segment_roles_wrong": 0,
+    "overlap_words": 7,
+    "overlap_words_in_flagged_segments": 7,
+    "diarization_seconds": 0.68,
+    "embed_seconds": 0.679,
+    "chunks": 46,
+    "prediction": "whisper_turbo_mps"
+   }
+  ],
+  "he_one_voice_pitch_shifted": [
+   {
+    "name": "hebrew_synthetic/scenario_01",
+    "audio_seconds": 312.3,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.9906,
+    "segments": 91,
+    "segments_auto": 81,
+    "segments_flagged": 10,
+    "flag_reasons": {
+     "mixed": 1,
+     "uncertain": 9
+    },
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 0,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 1,
+    "truth_mixed_flagged": 1,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 151.34,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 117.48,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     }
+    ],
+    "segment_roles_proposed": 81,
+    "segment_roles_correct": 81,
+    "segment_roles_wrong": 0,
+    "overlap_words": 0,
+    "overlap_words_in_flagged_segments": 0,
+    "diarization_seconds": 1.99,
+    "embed_seconds": 1.976,
+    "chunks": 147,
+    "prediction": "whisper_turbo_mps"
+   },
+   {
+    "name": "hebrew_synthetic/scenario_02",
+    "audio_seconds": 290.8,
+    "true_speakers": [
+     "doctor",
+     "parent"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 1.0,
+    "segments": 87,
+    "segments_auto": 87,
+    "segments_flagged": 0,
+    "flag_reasons": {},
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 0,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 0,
+    "truth_mixed_flagged": 0,
+    "roles_status": "roles_uncertain",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 160.44,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "unknown",
+      "role_correct": null
+     },
+     {
+      "id": "S2",
+      "seconds": 89.46,
+      "kind": "main",
+      "truth": "parent",
+      "proposed_role": "unknown",
+      "role_correct": null
+     }
+    ],
+    "segment_roles_proposed": 0,
+    "segment_roles_correct": 0,
+    "segment_roles_wrong": 0,
+    "overlap_words": 0,
+    "overlap_words_in_flagged_segments": 0,
+    "diarization_seconds": 1.79,
+    "embed_seconds": 1.782,
+    "chunks": 141,
+    "prediction": "whisper_turbo_mps"
+   },
+   {
+    "name": "hebrew_synthetic/scenario_03",
+    "audio_seconds": 283.2,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.9904,
+    "segments": 90,
+    "segments_auto": 88,
+    "segments_flagged": 2,
+    "flag_reasons": {
+     "uncertain": 2
+    },
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 0,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 1,
+    "truth_mixed_flagged": 1,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 155.48,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 89.13,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     }
+    ],
+    "segment_roles_proposed": 88,
+    "segment_roles_correct": 88,
+    "segment_roles_wrong": 0,
+    "overlap_words": 0,
+    "overlap_words_in_flagged_segments": 0,
+    "diarization_seconds": 2.03,
+    "embed_seconds": 2.023,
+    "chunks": 140,
+    "prediction": "whisper_turbo_mps"
+   },
+   {
+    "name": "hebrew_synthetic/scenario_04",
+    "audio_seconds": 283.7,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.9884,
+    "segments": 80,
+    "segments_auto": 77,
+    "segments_flagged": 3,
+    "flag_reasons": {
+     "uncertain": 3
+    },
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 0,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 0,
+    "truth_mixed_flagged": 0,
+    "roles_status": "roles_uncertain",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 128.72,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "unknown",
+      "role_correct": null
+     },
+     {
+      "id": "S2",
+      "seconds": 113.84,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "unknown",
+      "role_correct": null
+     }
+    ],
+    "segment_roles_proposed": 0,
+    "segment_roles_correct": 0,
+    "segment_roles_wrong": 0,
+    "overlap_words": 0,
+    "overlap_words_in_flagged_segments": 0,
+    "diarization_seconds": 1.79,
+    "embed_seconds": 1.777,
+    "chunks": 133,
+    "prediction": "whisper_turbo_mps"
+   },
+   {
+    "name": "hebrew_synthetic/scenario_05",
+    "audio_seconds": 570.0,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 1.0,
+    "segments": 142,
+    "segments_auto": 140,
+    "segments_flagged": 2,
+    "flag_reasons": {
+     "possible_overlap": 2
+    },
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 0,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 0,
+    "truth_mixed_flagged": 0,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 255.42,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 167.52,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     }
+    ],
+    "segment_roles_proposed": 140,
+    "segment_roles_correct": 140,
+    "segment_roles_wrong": 0,
+    "overlap_words": 0,
+    "overlap_words_in_flagged_segments": 0,
+    "diarization_seconds": 3.01,
+    "embed_seconds": 2.99,
+    "chunks": 231,
+    "prediction": "whisper_turbo_mps"
+   }
+  ],
+  "ar_long_one_voice_pitch_shifted": [
+   {
+    "name": "arabic_synthetic/ar_long_01",
+    "audio_seconds": 590.0,
+    "true_speakers": [
+     "doctor",
+     "patient"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.9935,
+    "segments": 124,
+    "segments_auto": 124,
+    "segments_flagged": 0,
+    "flag_reasons": {},
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 3,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 3,
+    "truth_mixed_flagged": 0,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 373.0,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 208.62,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     }
+    ],
+    "segment_roles_proposed": 121,
+    "segment_roles_correct": 121,
+    "segment_roles_wrong": 0,
+    "overlap_words": 0,
+    "overlap_words_in_flagged_segments": 0,
+    "diarization_seconds": 4.12,
+    "embed_seconds": 4.088,
+    "chunks": 282,
+    "prediction": "whisper_turbo_mps"
+   },
+   {
+    "name": "arabic_synthetic/ar_long_02",
+    "audio_seconds": 279.3,
+    "true_speakers": [
+     "doctor",
+     "parent"
+    ],
+    "clusters_found": 2,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 1.0,
+    "segments": 51,
+    "segments_auto": 51,
+    "segments_flagged": 0,
+    "flag_reasons": {},
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 0,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 0,
+    "truth_mixed_flagged": 0,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 160.31,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 114.14,
+      "kind": "main",
+      "truth": "parent",
+      "proposed_role": "patient",
+      "role_correct": true
+     }
+    ],
+    "segment_roles_proposed": 51,
+    "segment_roles_correct": 51,
+    "segment_roles_wrong": 0,
+    "overlap_words": 0,
+    "overlap_words_in_flagged_segments": 0,
+    "diarization_seconds": 1.91,
+    "embed_seconds": 1.899,
+    "chunks": 136,
+    "prediction": "whisper_turbo_mps"
+   }
+  ],
+  "additional_speakers_composite": [
+   {
+    "name": "visit_004+visit_007",
+    "audio_seconds": 608.3,
+    "true_speakers": [
+     "doctor",
+     "patient",
+     "visit_007:doctor",
+     "visit_007:patient"
+    ],
+    "clusters_found": 6,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.938,
+    "segments": 141,
+    "segments_auto": 108,
+    "segments_flagged": 33,
+    "flag_reasons": {
+     "additional_speaker": 13,
+     "mixed": 17,
+     "uncertain": 3
+    },
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 20,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 41,
+    "truth_mixed_flagged": 21,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 256.0,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 135.6,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     },
+     {
+      "id": "S3",
+      "seconds": 18.6,
+      "kind": "additional",
+      "truth": "visit_007:patient",
+      "proposed_role": "unknown",
+      "role_correct": null
+     },
+     {
+      "id": "S4",
+      "seconds": 2.26,
+      "kind": "additional",
+      "truth": "patient",
+      "proposed_role": "unknown",
+      "role_correct": null
+     },
+     {
+      "id": "S5",
+      "seconds": 2.42,
+      "kind": "additional",
+      "truth": "visit_007:doctor",
+      "proposed_role": "unknown",
+      "role_correct": null
+     },
+     {
+      "id": "S6",
+      "seconds": 11.12,
+      "kind": "additional",
+      "truth": "visit_007:doctor",
+      "proposed_role": "unknown",
+      "role_correct": null
+     }
+    ],
+    "segment_roles_proposed": 88,
+    "segment_roles_correct": 88,
+    "segment_roles_wrong": 0,
+    "overlap_words": 66,
+    "overlap_words_in_flagged_segments": 11,
+    "diarization_seconds": 3.26,
+    "embed_seconds": 3.239,
+    "chunks": 266
+   },
+   {
+    "name": "visit_009+visit_011+visit_010",
+    "audio_seconds": 517.2,
+    "true_speakers": [
+     "doctor",
+     "patient",
+     "visit_010:doctor",
+     "visit_010:patient",
+     "visit_011:doctor",
+     "visit_011:patient"
+    ],
+    "clusters_found": 7,
+    "main_clusters": 2,
+    "word_attribution_accuracy": 0.8544,
+    "segments": 95,
+    "segments_auto": 70,
+    "segments_flagged": 25,
+    "flag_reasons": {
+     "additional_speaker": 6,
+     "mixed": 14,
+     "possible_overlap": 4,
+     "uncertain": 1
+    },
+    "auto_segment_accuracy": 1.0,
+    "auto_segments_truly_mixed_not_flagged": 37,
+    "auto_segments_wrong_speaker": [],
+    "truth_mixed_segments": 52,
+    "truth_mixed_flagged": 15,
+    "roles_status": "proposed",
+    "role_proposals": [
+     {
+      "id": "S1",
+      "seconds": 230.13,
+      "kind": "main",
+      "truth": "doctor",
+      "proposed_role": "doctor",
+      "role_correct": true
+     },
+     {
+      "id": "S2",
+      "seconds": 168.42,
+      "kind": "main",
+      "truth": "patient",
+      "proposed_role": "patient",
+      "role_correct": true
+     },
+     {
+      "id": "S3",
+      "seconds": 4.7,
+      "kind": "additional",
+      "truth": "patient",
+      "proposed_role": "unknown",
+      "role_correct": null
+     },
+     {
+      "id": "S4",
+      "seconds": 8.3,
+      "kind": "additional",
+      "truth": "visit_010:doctor",
+      "proposed_role": "unknown",
+      "role_correct": null
+     },
+     {
+      "id": "S5",
+      "seconds": 16.54,
+      "kind": "additional",
+      "truth": "doctor",
+      "proposed_role": "unknown",
+      "role_correct": null
+     },
+     {
+      "id": "S6",
+      "seconds": 6.12,
+      "kind": "additional",
+      "truth": null,
+      "proposed_role": "unknown",
+      "role_correct": null
+     },
+     {
+      "id": "S7",
+      "seconds": 6.98,
+      "kind": "additional",
+      "truth": null,
+      "proposed_role": "unknown",
+      "role_correct": null
+     }
+    ],
+    "segment_roles_proposed": 33,
+    "segment_roles_correct": 33,
+    "segment_roles_wrong": 0,
+    "overlap_words": 333,
+    "overlap_words_in_flagged_segments": 96,
+    "diarization_seconds": 2.87,
+    "embed_seconds": 2.856,
+    "chunks": 213
+   }
+  ]
+ }
+}

@@ -1,0 +1,27 @@
+{
+ "frozen_at": "2026-12-17T23:36:40+0200",
+ "stage": "before any Hebrew audio generation, guardrail run or ASR run",
+ "note": "References = the scripts (spoken content of the synthetic audio by construction). If the TTS pronunciation check forces a script change, this manifest is superseded by a new one and the change is logged; nothing is edited after ASR has been run.",
+ "sha256": {
+  "data/sample_audio/hebrew_synthetic/scenario_01/critical_terms.json": "991fd137d4bdcfaba1571b91f6e9dd8dcf25ee39d093d24a463dce52c8f74b60",
+  "data/sample_audio/hebrew_synthetic/scenario_01/ground_truth.txt": "b0c18e1118e9585b3eb77af8c026957528832a7a132135bf4de75e9780a12571",
+  "data/sample_audio/hebrew_synthetic/scenario_01/script.json": "2d132d9de08b942ae3b74fd8c11d3b5b843862e111c83e53531accdb06ecad0a",
+  "data/sample_audio/hebrew_synthetic/scenario_02/critical_terms.json": "2119eee2641e08a884cbb9f4fa15ab6fd9b96d264a6edbf902eda07cfe90d80b",
+  "data/sample_audio/hebrew_synthetic/scenario_02/ground_truth.txt": "e059556aacdd251d36b00f8836571865d4311a5f19a0b28811b6ab2e52aa6d7d",
+  "data/sample_audio/hebrew_synthetic/scenario_02/script.json": "9aaf90fafa096a467da2c218b5358f5e3242bc4d2c655dea70229a35f7646bc4",
+  "data/sample_audio/hebrew_synthetic/scenario_03/critical_terms.json": "32d542898d0aaae041ad93cb2be4980473accb4fd40df466bdb5663d0051da5b",
+  "data/sample_audio/hebrew_synthetic/scenario_03/ground_truth.txt": "b8fd9002f95a3d25d053039feda8c4a5a5bbc3818c009c7d0dc9965c98c97759",
+  "data/sample_audio/hebrew_synthetic/scenario_03/script.json": "f06ec29b69dd764a098414c9e64821c7b349a60ac990e1c1e3179ff12604c30c",
+  "data/sample_audio/hebrew_synthetic/scenario_04/critical_terms.json": "c7c33d8185a82245364aca02cf1310745f33b6ecb1eee9cf3a3a9c47307c9f87",
+  "data/sample_audio/hebrew_synthetic/scenario_04/ground_truth.txt": "54c3ce3d39236bace8b0e4e23cf2bf2d0f875ce649d96bb11cf136ea078766b0",
+  "data/sample_audio/hebrew_synthetic/scenario_04/script.json": "3f779a21e64cf0dc34557fd7e180ae285ab547046125419342976d7cf492a847",
+  "data/sample_audio/hebrew_synthetic/scenario_05/critical_terms.json": "45592df475b8418842c42d291ef06723e2eb493ad5d0f329177dc3de234ad41b",
+  "data/sample_audio/hebrew_synthetic/scenario_05/ground_truth.txt": "9e78e7826eb013d7e3b5be6cb0a2fa2ef8f0fd21505861e764023509120514cf",
+  "data/sample_audio/hebrew_synthetic/scenario_05/script.json": "74f5eda659823e9a9eaeac22db27d126baf71245b405fd96b34c57516d8ebf0b",
+  "transcription/results/hebrew/expected_findings_hebrew.json": "199dd1a6366dd772c1e062c33abbee3162474d2f5b1f2ad62dd393b3ea9ccced",
+  "transcription/hebrew_normalization.py": "66ada13f8e787373b1cb874d43ba1c88b6e9329d9b56354089be1305c968de0a",
+  "transcription/guardrails.py": "1b5538d129a66126e02cc4b5c3529a06fac4557eff33efbdfa894d984f68cabc",
+  "transcription/medical_lexicon.json": "37ab70222e2dcf86a516e549221869cdad9a6bfb5135f754bd7598e284706408",
+  "transcription/prepare_hebrew_scenarios.py": "18206c0264e208792675b5d43dadccd9541927fc16fb38c6d099b6bcf234f1d6"
+ }
+}
